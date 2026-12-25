@@ -24,18 +24,19 @@ anywhere.
 
 ## What's inside
 
-**Library** — four original, manually annotated pieces across the categories
+**Library** — five original, manually annotated pieces across the categories
 (everyday conversations, slice of life, mystery & suspense, travel & culture,
 interesting articles):
 
 | Piece | Category | Notes |
 |---|---|---|
+| 十二月二十五日の朝 | Slice of life | A quiet Christmas morning; snow, a friend's message, Christmas in Japan |
 | 週末、映画でもどう？ | Everyday conversation | Friends making weekend plans; casual speech patterns |
 | 午前二時のコンビニ (第1話) | Mystery, serialized | Night-shift clerk Aoi and the 2 a.m. regular — chapter one of a recurring story |
 | なぜ、人は忘れるのか | Article (psychology) | Why forgetting is a feature; retrieval practice, applied to vocabulary |
 | 路地の奥の喫茶店 | Travel / slice of life | A Kyoto alley café and unplanned time |
 
-61 sentences, 192 vocabulary entries, vocabulary deliberately recurring across
+71 sentences, 207 vocabulary entries, vocabulary deliberately recurring across
 pieces （見る, 一緒, 話, 予定, 静か, 少しずつ…) so words are met again in new
 contexts.
 
@@ -58,10 +59,14 @@ contexts.
 - **Chunked reading**: sentences split at grammatical boundaries into
   tappable chunks; tap to reveal each chunk's meaning, then return to the
   uninterrupted sentence.
-- **Audio**: browser `speechSynthesis` with Japanese-voice detection — play a
-  sentence or the whole passage (current sentence highlights), pause/stop,
-  and 0.7×/0.85×/1× speed. If the device has no Japanese voice, the app says
-  so plainly and everything else keeps working.
+- **Audio**: browser `speechSynthesis` — play a sentence or the whole passage
+  (current sentence highlights), pause/stop, and 0.7×/0.85×/1× speed. The 声
+  button in the reader dock opens a voice picker listing every Japanese voice
+  the browser exposes, with tap-to-preview; the choice persists, and with no
+  saved choice the app auto-prefers Enhanced/Siri/neural voices over the
+  compact OS default. If the device has no Japanese voice, the app says so
+  plainly (with where to download a better one) and everything else keeps
+  working.
 - Taps are distinguished from scrolls (small movement, short duration), touch
   targets are ≥44px, and the control dock hides while scrolling down so it
   doesn't permanently eat the screen — a small handle brings it back.
@@ -71,7 +76,7 @@ pieces finished, familiarity breakdown, recently read, and every word you've
 tapped with the sentence you met it in. No streaks, no dashboard bloat.
 
 **Persistence** — `localStorage` only: assistance level and toggles, speech
-rate, per-piece scroll position/progress/reading time, word familiarity with
+rate and chosen voice, per-piece scroll position/progress/reading time, word familiarity with
 encounter contexts. Refreshing mid-piece returns you to the same sentence
 (hash routes: `#/read/<piece-id>`, `#/words`).
 
@@ -82,7 +87,7 @@ src/
   types.ts          Data model + learner-progress model (the contracts)
   data/content.ts   Manually annotated pieces + vocabulary dictionary
   lib/storage.ts    localStorage load/save, defaults
-  lib/tts.ts        speechSynthesis wrapper with voice detection
+  lib/tts.ts        speechSynthesis wrapper: voice ranking, picker, playback
   App.tsx           Library, Reader, bottom sheets, Words & progress
   styles.css        Mobile-first CSS; tablet/desktop enhancements at the end
 ```
@@ -101,15 +106,17 @@ with meanings, and optional grammar notes.
 ## Limitations (honest ones)
 
 - **Annotation is manual.** Furigana, segmentation, dictionary forms, and
-  chunk boundaries for the four pieces were authored by hand, not produced by
+  chunk boundaries for the five pieces were authored by hand, not produced by
   a morphological analyzer. That keeps the MVP reliable without an LLM, but
   new content is slow to add. The data model is deliberately shaped like the
   output of Sudachi/MeCab (tokenization, readings, bunsetsu chunks) + JMdict
   (dictionary entries), so a real pipeline can generate `Piece` objects later
   without UI changes. Until then, only annotated words are tappable.
 - **Audio quality depends on the device.** `speechSynthesis` Japanese voices
-  vary by OS/browser; some devices have none (the app detects this). There is
-  no recorded audio.
+  vary by OS/browser; some devices have none (the app detects this), and the
+  stock compact voice is noticeably robotic — downloading an Enhanced/Siri
+  voice in OS settings is the biggest upgrade. There is no recorded or
+  pre-generated neural audio yet.
 - **Progress is per-browser.** `localStorage` means no sync across devices,
   and clearing site data clears progress. Export/import would be a sensible
   next step before any account system.

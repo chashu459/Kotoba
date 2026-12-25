@@ -171,6 +171,13 @@ export interface LearnerState {
   assistance: AssistanceSettings;
   /** Playback rate multiplier for TTS (1 = normal, 0.75 = slower). */
   speechRate: number;
+  /**
+   * Chosen Japanese TTS voice (SpeechSynthesisVoice.voiceURI). Undefined =
+   * auto-pick the best-sounding Japanese voice on this device. Voice URIs
+   * are device/browser-specific, so a saved choice that doesn't exist here
+   * falls back to the auto-pick.
+   */
+  speechVoiceURI?: string;
   pieces: Record<string, PieceProgress>;
   words: Record<string, WordProgress>;
   /** Most recently opened piece, for "continue reading". */

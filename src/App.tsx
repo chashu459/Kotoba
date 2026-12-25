@@ -11,13 +11,37 @@ import { ASSISTANCE_PRESETS, FAMILIARITY_LEVELS } from './types';
 import { CATEGORIES, PIECES, VOCAB, pieceVocabIds, sentenceText } from './data/content';
 import { formatMinutes, loadState, saveState } from './lib/storage';
 import {
+  VOICE_PREVIEW_TEXT,
   pauseSpeaking,
+  resolveVoice,
   resumeSpeaking,
   speak,
   stopSpeaking,
+  subscribeVoices,
   ttsSupported,
-  whenVoicesReady,
 } from './lib/tts';
+
+/** Japanese voices on this device, best first; updates as voices load. */
+function useJapaneseVoices(): { voices: SpeechSynthesisVoice[]; loaded: boolean } {
+  const [result, setResult] = useState<{ voices: SpeechSynthesisVoice[]; loaded: boolean }>({
+    voices: [],
+    loaded: false,
+  });
+  useEffect(
+    () =>
+      subscribeVoices((voices, loaded) =>
+        setResult((prev) =>
+          prev.loaded === loaded &&
+          prev.voices.length === voices.length &&
+          prev.voices.every((v, i) => v.voiceURI === voices[i].voiceURI)
+            ? prev
+            : { voices, loaded },
+        ),
+      ),
+    [],
+  );
+  return result;
+}
 
 type View = { kind: 'library' } | { kind: 'reader'; pieceId: string } | { kind: 'words' };
 
@@ -30,6 +54,7 @@ type Sheet =
       contextSentence?: string;
     }
   | { type: 'sentence'; piece: Piece; sentence: Sentence; index: number }
+  | { type: 'voice' }
   | null;
 
 function viewFromHash(): View {
@@ -243,6 +268,13 @@ export default function App() {
     [update],
   );
 
+  const setSpeechVoice = useCallback(
+    (voiceURI: string | undefined) => {
+      update((prev) => ({ ...prev, speechVoiceURI: voiceURI }));
+    },
+    [update],
+  );
+
   const currentPiece =
     view.kind === 'reader' ? PIECES.find((p) => p.id === view.pieceId) : undefined;
 
@@ -271,6 +303,7 @@ export default function App() {
           onOpenSentence={(sentence, index) =>
             setSheet({ type: 'sentence', piece: currentPiece, sentence, index })
           }
+          onOpenVoice={() => setSheet({ type: 'voice' })}
         />
       )}
 
@@ -288,6 +321,16 @@ export default function App() {
           state={state}
           onClose={() => setSheet(null)}
           onOpenWord={openWord}
+        />
+      )}
+      {sheet?.type === 'voice' && (
+        <VoiceSheet
+          state={state}
+          onClose={() => {
+            stopSpeaking();
+            setSheet(null);
+          }}
+          onSelectVoice={setSpeechVoice}
         />
       )}
     </div>
@@ -441,6 +484,7 @@ function Reader({
   onWords,
   onOpenWord,
   onOpenSentence,
+  onOpenVoice,
 }: {
   piece: Piece;
   state: LearnerState;
@@ -449,6 +493,7 @@ function Reader({
   onWords: () => void;
   onOpenWord: (vocabId: string, piece: Piece, sentence: Sentence, token: Token) => void;
   onOpenSentence: (sentence: Sentence, index: number) => void;
+  onOpenVoice: () => void;
 }) {
   const settings = state.assistance;
   const [scrollProgress, setScrollProgress] = useState(
@@ -459,14 +504,12 @@ function Reader({
   const [revealedTranslations, setRevealedTranslations] = useState<Set<string>>(new Set());
   const [playingIndex, setPlayingIndex] = useState<number | null>(null);
   const [paused, setPaused] = useState(false);
-  const [voiceReady, setVoiceReady] = useState<boolean | null>(null);
+  const { voices, loaded: voicesLoaded } = useJapaneseVoices();
   const playToken = useRef(0);
   const lastScrollY = useRef(0);
   const saveTimer = useRef<number | null>(null);
 
-  const audioAvailable = ttsSupported() && voiceReady === true;
-
-  useEffect(() => whenVoicesReady((voice) => setVoiceReady(Boolean(voice))), []);
+  const audioAvailable = ttsSupported() && voices.length > 0;
 
   // Restore reading position.
   useEffect(() => {
@@ -562,12 +605,13 @@ function Reader({
           ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         speak(sentenceText(piece.sentences[i]), {
           rate: state.speechRate,
+          voiceURI: state.speechVoiceURI,
           onEnd: () => speakAt(i + 1),
         });
       };
       speakAt(index);
     },
-    [audioAvailable, piece, state.speechRate],
+    [audioAvailable, piece, state.speechRate, state.speechVoiceURI],
   );
 
   const playSentence = useCallback(
@@ -579,12 +623,13 @@ function Reader({
       setPlayingIndex(index);
       speak(sentenceText(sentence), {
         rate: state.speechRate,
+        voiceURI: state.speechVoiceURI,
         onEnd: () => {
           if (playToken.current === token) setPlayingIndex(null);
         },
       });
     },
-    [audioAvailable, state.speechRate],
+    [audioAvailable, state.speechRate, state.speechVoiceURI],
   );
 
   const setLevel = (level: AssistanceLevel) => {
@@ -644,11 +689,17 @@ function Reader({
         <h1 className="reading-title">{piece.title}</h1>
         <p className="reading-subtitle">{piece.titleRomaji}</p>
         <p className="reading-intro">{piece.description}</p>
-        {ttsSupported() && voiceReady === false && (
-          <p className="audio-note">
-            No Japanese voice was found on this device, so audio playback is unavailable here.
-            Reading, furigana, and explanations all work without it.
-          </p>
+        {ttsSupported() && voicesLoaded && voices.length === 0 && (
+          <div className="audio-note">
+            <p>
+              No Japanese voice was found on this device, so audio playback is unavailable
+              here. Reading, furigana, and explanations all work without it.
+            </p>
+            <VoiceDownloadGuidance />
+            <button type="button" className="audio-note-button" onClick={onOpenVoice}>
+              声 Voice settings
+            </button>
+          </div>
         )}
         {!ttsSupported() && (
           <p className="audio-note">
@@ -843,6 +894,15 @@ function Reader({
           <button
             type="button"
             className="dock-toggle"
+            onClick={onOpenVoice}
+            aria-label="Choose Japanese voice"
+            title="Choose Japanese voice"
+          >
+            声
+          </button>
+          <button
+            type="button"
+            className="dock-toggle"
             onClick={cycleRate}
             aria-label="Playback speed"
             title="Playback speed"
@@ -938,8 +998,8 @@ function WordSheet({
   onSetFamiliarity: (vocabId: string, level: Familiarity) => void;
 }) {
   const entry = VOCAB[sheet.vocabId];
-  const [voiceReady, setVoiceReady] = useState<boolean | null>(null);
-  useEffect(() => whenVoicesReady((voice) => setVoiceReady(Boolean(voice))), []);
+  const { voices } = useJapaneseVoices();
+  const voiceReady = voices.length > 0;
   if (!entry) return null;
   const progress = state.words[entry.id];
   const dictionaryForm = entry.dictionaryForm ?? entry.word;
@@ -957,11 +1017,11 @@ function WordSheet({
         <button
           type="button"
           className="listen-button"
-          disabled={!ttsSupported() || voiceReady !== true}
+          disabled={!ttsSupported() || !voiceReady}
           title={
-            voiceReady === true ? 'Listen' : 'No Japanese voice available on this device'
+            voiceReady ? 'Listen' : 'No Japanese voice available on this device'
           }
-          onClick={() => speak(entry.word, { rate: state.speechRate })}
+          onClick={() => speak(entry.word, { rate: state.speechRate, voiceURI: state.speechVoiceURI })}
         >
           ▶ Listen
         </button>
@@ -1052,8 +1112,8 @@ function SentenceSheet({
   onOpenWord: (vocabId: string, piece: Piece, sentence: Sentence, token: Token) => void;
 }) {
   const { piece, sentence } = sheet;
-  const [voiceReady, setVoiceReady] = useState<boolean | null>(null);
-  useEffect(() => whenVoicesReady((voice) => setVoiceReady(Boolean(voice))), []);
+  const { voices } = useJapaneseVoices();
+  const voiceReady = voices.length > 0;
   const vocabTokens = sentence.tokens.filter((t) => t.vocabId);
 
   return (
@@ -1071,11 +1131,11 @@ function SentenceSheet({
       <button
         type="button"
         className="listen-button"
-        disabled={!ttsSupported() || voiceReady !== true}
-        title={voiceReady === true ? 'Listen' : 'No Japanese voice available on this device'}
+        disabled={!ttsSupported() || !voiceReady}
+        title={voiceReady ? 'Listen' : 'No Japanese voice available on this device'}
         onClick={() => {
           stopSpeaking();
-          speak(sentenceText(sentence), { rate: state.speechRate });
+          speak(sentenceText(sentence), { rate: state.speechRate, voiceURI: state.speechVoiceURI });
         }}
       >
         ▶ Listen to this sentence
@@ -1129,6 +1189,130 @@ function SentenceSheet({
             </div>
           ))}
         </div>
+      )}
+    </SheetShell>
+  );
+}
+
+/* ---------------- Voice picker ---------------- */
+
+/** Where to get a better Japanese voice than the compact OS default. */
+function VoiceDownloadGuidance() {
+  return (
+    <p className="voice-guidance">
+      Better voices are a free OS download — iPhone/iPad: Settings → Accessibility →
+      Spoken Content → Voices → Japanese (pick Enhanced or Siri); Mac: System Settings →
+      Accessibility → Spoken Content → Manage Voices. They appear here automatically.
+    </p>
+  );
+}
+
+function VoiceSheet({
+  state,
+  onClose,
+  onSelectVoice,
+}: {
+  state: LearnerState;
+  onClose: () => void;
+  onSelectVoice: (voiceURI: string | undefined) => void;
+}) {
+  const { voices, loaded } = useJapaneseVoices();
+  const [previewingURI, setPreviewingURI] = useState<string | null>(null);
+  const selected = resolveVoice(state.speechVoiceURI, voices);
+  const autoPick = voices[0];
+
+  const preview = (voice: SpeechSynthesisVoice) => {
+    stopSpeaking();
+    setPreviewingURI(voice.voiceURI);
+    speak(VOICE_PREVIEW_TEXT, {
+      rate: state.speechRate,
+      voice,
+      onEnd: () =>
+        setPreviewingURI((current) => (current === voice.voiceURI ? null : current)),
+    });
+  };
+
+  return (
+    <SheetShell title="Japanese voice" onClose={onClose}>
+      <p className="sheet-eyebrow">声 · Audio</p>
+      <h2 className="voice-sheet-title">Japanese voice</h2>
+
+      {!ttsSupported() && (
+        <p className="audio-note">
+          This browser does not support speech playback. Reading works fully without audio.
+        </p>
+      )}
+
+      {ttsSupported() && !loaded && voices.length === 0 && (
+        <p className="voice-hint">Looking for Japanese voices on this device…</p>
+      )}
+
+      {ttsSupported() && loaded && voices.length === 0 && (
+        <>
+          <p className="audio-note">
+            No Japanese voice was found on this device, so audio playback is unavailable
+            here. Reading, furigana, and explanations all work without it.
+          </p>
+          <VoiceDownloadGuidance />
+        </>
+      )}
+
+      {voices.length > 0 && (
+        <>
+          <p className="voice-hint">
+            Tap ▶ to hear 「{VOICE_PREVIEW_TEXT}」, tap a voice to use it for listening.
+            {voices.length === 1 &&
+              ' This device exposes only one Japanese voice — a downloaded Enhanced/Siri voice usually sounds much better.'}
+          </p>
+          <div className="voice-list" role="radiogroup" aria-label="Japanese voices">
+            {voices.map((voice) => {
+              const isSelected = selected?.voiceURI === voice.voiceURI;
+              const isSaved = state.speechVoiceURI === voice.voiceURI;
+              return (
+                <div
+                  key={voice.voiceURI}
+                  className={`voice-row${isSelected ? ' selected' : ''}`}
+                >
+                  <button
+                    type="button"
+                    className="voice-select"
+                    role="radio"
+                    aria-checked={isSelected}
+                    onClick={() => onSelectVoice(voice.voiceURI)}
+                  >
+                    <span className="voice-name">
+                      {voice.name}
+                      {isSelected && <span className="voice-check" aria-hidden="true"> ✓</span>}
+                    </span>
+                    <span className="voice-meta">
+                      {voice.lang} · {voice.localService ? 'On device' : 'Online'}
+                      {voice === autoPick && ' · Best available'}
+                      {isSelected && !isSaved && ' · Auto-picked'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="voice-preview"
+                    aria-label={`Preview ${voice.name}`}
+                    onClick={() => preview(voice)}
+                  >
+                    {previewingURI === voice.voiceURI ? '♪' : '▶'}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+          {state.speechVoiceURI && (
+            <button
+              type="button"
+              className="ghost-button voice-auto"
+              onClick={() => onSelectVoice(undefined)}
+            >
+              Use best available automatically
+            </button>
+          )}
+          <VoiceDownloadGuidance />
+        </>
       )}
     </SheetShell>
   );
