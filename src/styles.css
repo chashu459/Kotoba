@@ -1346,3 +1346,19 @@ button:disabled {
   font-size: 0.92rem;
   margin: 16px 0 0;
 }
+
+.voice-source-toggle {
+  grid-template-columns: 1fr 1fr;
+  margin: 0 0 14px;
+}
+
+.voice-source-toggle .segment {
+  min-height: 48px;
+}
+
+.voice-credits {
+  color: var(--ink-faint);
+  font-size: 0.82rem;
+  margin: 16px 0 0;
+  overflow-wrap: anywhere;
+}

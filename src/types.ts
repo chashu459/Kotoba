@@ -178,6 +178,17 @@ export interface LearnerState {
    * falls back to the auto-pick.
    */
   speechVoiceURI?: string;
+  /**
+   * Sentence/passage audio source: pre-generated VOICEVOX files (default)
+   * or device text-to-speech. VOICEVOX falls back to device TTS per
+   * sentence when a file is missing or fails.
+   */
+  audioSource?: 'voicevox' | 'device';
+  /**
+   * VOICEVOX selection: 'cast' (default — distinct voice per character,
+   * calm narration voice) or a single voice id from VOICEVOX_VOICES.
+   */
+  voicevoxSelection?: string;
   pieces: Record<string, PieceProgress>;
   words: Record<string, WordProgress>;
   /** Most recently opened piece, for "continue reading". */

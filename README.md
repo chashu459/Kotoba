@@ -59,14 +59,33 @@ contexts.
 - **Chunked reading**: sentences split at grammatical boundaries into
   tappable chunks; tap to reveal each chunk's meaning, then return to the
   uninterrupted sentence.
-- **Audio**: browser `speechSynthesis` — play a sentence or the whole passage
-  (current sentence highlights), pause/stop, and 0.7×/0.85×/1× speed. The 声
-  button in the reader dock opens a voice picker listing every Japanese voice
-  the browser exposes, with tap-to-preview; the choice persists, and with no
-  saved choice the app auto-prefers Enhanced/Siri/neural voices over the
-  compact OS default. If the device has no Japanese voice, the app says so
-  plainly (with where to download a better one) and everything else keeps
-  working.
+- **Audio**: play a sentence or the whole passage (current sentence
+  highlights, next line preloaded so dialogue flows without gaps),
+  pause/stop, 0.7×/0.85×/1× speed. Two sources, toggled in the 声 voice
+  sheet and persisted:
+  - **VOICEVOX (default)** — pre-generated recordings of every sentence in
+    four voices, so audio is identical on every device and needs no OS
+    voice download. **Cast mode** (the default selection) gives each
+    character a consistent distinct voice so dialogue sounds like a
+    conversation, while narration/articles stay in one calm voice:
+
+    | Role | Voice |
+    |---|---|
+    | Narration / articles | 四国めたん |
+    | ゆい (weekend conversation) | ずんだもん |
+    | れん (weekend conversation) | 玄野武宏 |
+    | 葵 (konbini mystery) | 東北ずん子 |
+    | 男 (konbini mystery) | 玄野武宏 |
+    | 店主 (Kyoto café) | 東北ずん子 |
+
+    Any single voice can also be chosen for everything. If a line has no
+    recording or a file fails to play, that sentence automatically falls
+    back to the device voice and the passage continues.
+  - **Device voices** — browser `speechSynthesis`; the picker lists every
+    Japanese voice the browser exposes with tap-to-preview, and with no
+    saved choice the app auto-prefers Enhanced/Siri/neural voices over the
+    compact OS default. Word-sheet playback always uses the device voice
+    (single words are not pre-generated).
 - Taps are distinguished from scrolls (small movement, short duration), touch
   targets are ≥44px, and the control dock hides while scrolling down so it
   doesn't permanently eat the screen — a small handle brings it back.
@@ -76,7 +95,7 @@ pieces finished, familiarity breakdown, recently read, and every word you've
 tapped with the sentence you met it in. No streaks, no dashboard bloat.
 
 **Persistence** — `localStorage` only: assistance level and toggles, speech
-rate and chosen voice, per-piece scroll position/progress/reading time, word familiarity with
+rate, audio source, VOICEVOX selection and chosen device voice, per-piece scroll position/progress/reading time, word familiarity with
 encounter contexts. Refreshing mid-piece returns you to the same sentence
 (hash routes: `#/read/<piece-id>`, `#/words`).
 
@@ -87,12 +106,38 @@ src/
   types.ts          Data model + learner-progress model (the contracts)
   data/content.ts   Manually annotated pieces + vocabulary dictionary
   lib/storage.ts    localStorage load/save, defaults
-  lib/tts.ts        speechSynthesis wrapper: voice ranking, picker, playback
+  lib/tts.ts        speechSynthesis wrapper: device-voice ranking + playback
+  lib/audio.ts      VOICEVOX/device source routing, cast, fallback, preload
+  data/voicevoxVoices.ts  VOICEVOX voices, cast table, credit lines
+  data/audioManifest.ts   Generated list of pre-generated audio files
   App.tsx           Library, Reader, bottom sheets, Words & progress
   styles.css        Mobile-first CSS; tablet/desktop enhancements at the end
 ```
 
 Stack: TypeScript + React + Vite. No backend, no auth, no external APIs.
+
+### Audio generation
+
+Sentence audio lives in `public/audio/<voiceId>/<sentenceId>.mp3`
+(284 files: 71 sentences × 4 voices, mono 48 kbps, silence-trimmed,
+generated at VOICEVOX speedScale 0.92; the app's 0.85× setting plays them
+at as-generated pace). To regenerate after editing content, start a local
+[VOICEVOX ENGINE](https://voicevox.hiroshiba.jp/) and run:
+
+```bash
+./run --host 127.0.0.1 --port 50021   # in the VOICEVOX ENGINE directory
+npm run generate-audio                # skips existing files; --force redoes all
+```
+
+The script reads sentence ids/text directly from `src/data/content.ts`
+(Node ≥ 22.18, ffmpeg required) and rewrites `src/data/audioManifest.ts`,
+which is how the app knows which recordings exist without probing.
+
+Voice credits (also in the app's voice sheet):
+VOICEVOX:四国めたん · VOICEVOX:ずんだもん · VOICEVOX:東北ずん子 ·
+VOICEVOX:玄野武宏(CV:ガロ). 春日部つむぎ was sampled but excluded: her
+terms prohibit secondary redistribution of generated audio, which
+committing MP3s to a public repo would be; 東北ずん子 takes her cast slot.
 
 ### Data model
 
@@ -112,11 +157,13 @@ with meanings, and optional grammar notes.
   output of Sudachi/MeCab (tokenization, readings, bunsetsu chunks) + JMdict
   (dictionary entries), so a real pipeline can generate `Piece` objects later
   without UI changes. Until then, only annotated words are tappable.
-- **Audio quality depends on the device.** `speechSynthesis` Japanese voices
-  vary by OS/browser; some devices have none (the app detects this), and the
-  stock compact voice is noticeably robotic — downloading an Enhanced/Siri
-  voice in OS settings is the biggest upgrade. There is no recorded or
-  pre-generated neural audio yet.
+- **Pre-generated audio covers sentences, not words.** VOICEVOX recordings
+  exist for every sentence in four voices; word-sheet playback and any
+  sentence missing a recording fall back to device `speechSynthesis`, whose
+  quality varies by OS/browser (the stock compact voice is noticeably
+  robotic — an Enhanced/Siri download is the biggest upgrade there). New
+  content needs a `npm run generate-audio` run before its lines have
+  recordings; until then they play in the device voice.
 - **Progress is per-browser.** `localStorage` means no sync across devices,
   and clearing site data clears progress. Export/import would be a sensible
   next step before any account system.

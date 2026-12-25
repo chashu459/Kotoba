@@ -12,14 +12,34 @@ import { CATEGORIES, PIECES, VOCAB, pieceVocabIds, sentenceText } from './data/c
 import { formatMinutes, loadState, saveState } from './lib/storage';
 import {
   VOICE_PREVIEW_TEXT,
-  pauseSpeaking,
   resolveVoice,
-  resumeSpeaking,
   speak,
   stopSpeaking,
   subscribeVoices,
   ttsSupported,
 } from './lib/tts';
+import {
+  DEFAULT_AUDIO_SOURCE,
+  DEFAULT_VOICEVOX_SELECTION,
+  playAudioFile,
+  playSentenceAudio,
+  preloadSentenceAudio,
+  voiceIdForSentence,
+  type AudioSource,
+  type PlaybackController,
+} from './lib/audio';
+import {
+  CAST,
+  CAST_PREVIEW_SENTENCE_IDS,
+  NARRATION_VOICE_ID,
+  VOICEVOX_PREVIEW_SENTENCE_ID,
+  VOICEVOX_VOICES,
+} from './data/voicevoxVoices';
+
+const audioSourceOf = (state: LearnerState): AudioSource =>
+  state.audioSource ?? DEFAULT_AUDIO_SOURCE;
+const voicevoxSelectionOf = (state: LearnerState): string =>
+  state.voicevoxSelection ?? DEFAULT_VOICEVOX_SELECTION;
 
 /** Japanese voices on this device, best first; updates as voices load. */
 function useJapaneseVoices(): { voices: SpeechSynthesisVoice[]; loaded: boolean } {
@@ -275,6 +295,20 @@ export default function App() {
     [update],
   );
 
+  const setAudioSource = useCallback(
+    (audioSource: AudioSource) => {
+      update((prev) => ({ ...prev, audioSource }));
+    },
+    [update],
+  );
+
+  const setVoicevoxSelection = useCallback(
+    (voicevoxSelection: string) => {
+      update((prev) => ({ ...prev, voicevoxSelection, audioSource: 'voicevox' }));
+    },
+    [update],
+  );
+
   const currentPiece =
     view.kind === 'reader' ? PIECES.find((p) => p.id === view.pieceId) : undefined;
 
@@ -331,6 +365,8 @@ export default function App() {
             setSheet(null);
           }}
           onSelectVoice={setSpeechVoice}
+          onSelectAudioSource={setAudioSource}
+          onSelectVoicevox={setVoicevoxSelection}
         />
       )}
     </div>
@@ -506,10 +542,19 @@ function Reader({
   const [paused, setPaused] = useState(false);
   const { voices, loaded: voicesLoaded } = useJapaneseVoices();
   const playToken = useRef(0);
+  const controllerRef = useRef<PlaybackController | null>(null);
+  const playingRef = useRef(false);
+  useEffect(() => {
+    playingRef.current = playingIndex !== null;
+    if (playingIndex !== null) setDockVisible(true);
+  }, [playingIndex]);
   const lastScrollY = useRef(0);
   const saveTimer = useRef<number | null>(null);
 
-  const audioAvailable = ttsSupported() && voices.length > 0;
+  const audioSource = audioSourceOf(state);
+  const voicevoxSelection = voicevoxSelectionOf(state);
+  // VOICEVOX files need no device voice; device source does.
+  const audioAvailable = audioSource === 'voicevox' || (ttsSupported() && voices.length > 0);
 
   // Restore reading position.
   useEffect(() => {
@@ -528,7 +573,7 @@ function Reader({
       const max = document.documentElement.scrollHeight - window.innerHeight;
       const progress = max > 0 ? Math.min(1, Math.max(0, y / max)) : 0;
       setScrollProgress(progress);
-      if (y > lastScrollY.current + 24 && y > 160) setDockVisible(false);
+      if (!playingRef.current && y > lastScrollY.current + 24 && y > 160) setDockVisible(false);
       if (y < lastScrollY.current - 8 || y < 160) setDockVisible(true);
       lastScrollY.current = y;
       if (saveTimer.current) window.clearTimeout(saveTimer.current);
@@ -580,6 +625,8 @@ function Reader({
 
   const stopPlayback = useCallback(() => {
     playToken.current += 1;
+    controllerRef.current?.stop();
+    controllerRef.current = null;
     stopSpeaking();
     setPlayingIndex(null);
     setPaused(false);
@@ -591,11 +638,13 @@ function Reader({
     (index: number) => {
       if (!audioAvailable) return;
       const token = ++playToken.current;
+      controllerRef.current?.stop();
       stopSpeaking();
       setPaused(false);
       const speakAt = (i: number) => {
         if (playToken.current !== token) return;
         if (i >= piece.sentences.length) {
+          controllerRef.current = null;
           setPlayingIndex(null);
           return;
         }
@@ -603,33 +652,45 @@ function Reader({
         document
           .getElementById(`sentence-${piece.sentences[i].id}`)
           ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        speak(sentenceText(piece.sentences[i]), {
+        controllerRef.current = playSentenceAudio(piece.sentences[i], {
+          source: audioSource,
+          voicevoxSelection,
           rate: state.speechRate,
-          voiceURI: state.speechVoiceURI,
+          deviceVoiceURI: state.speechVoiceURI,
           onEnd: () => speakAt(i + 1),
         });
+        // Preload the next line while this one plays, so dialogue flows
+        // line to line without a fetch gap between speakers.
+        const next = piece.sentences[i + 1];
+        if (next) preloadSentenceAudio(next, audioSource, voicevoxSelection);
       };
       speakAt(index);
     },
-    [audioAvailable, piece, state.speechRate, state.speechVoiceURI],
+    [audioAvailable, audioSource, voicevoxSelection, piece, state.speechRate, state.speechVoiceURI],
   );
 
   const playSentence = useCallback(
     (sentence: Sentence, index: number) => {
       if (!audioAvailable) return;
       const token = ++playToken.current;
+      controllerRef.current?.stop();
       stopSpeaking();
       setPaused(false);
       setPlayingIndex(index);
-      speak(sentenceText(sentence), {
+      controllerRef.current = playSentenceAudio(sentence, {
+        source: audioSource,
+        voicevoxSelection,
         rate: state.speechRate,
-        voiceURI: state.speechVoiceURI,
+        deviceVoiceURI: state.speechVoiceURI,
         onEnd: () => {
-          if (playToken.current === token) setPlayingIndex(null);
+          if (playToken.current === token) {
+            controllerRef.current = null;
+            setPlayingIndex(null);
+          }
         },
       });
     },
-    [audioAvailable, state.speechRate, state.speechVoiceURI],
+    [audioAvailable, audioSource, voicevoxSelection, state.speechRate, state.speechVoiceURI],
   );
 
   const setLevel = (level: AssistanceLevel) => {
@@ -689,11 +750,11 @@ function Reader({
         <h1 className="reading-title">{piece.title}</h1>
         <p className="reading-subtitle">{piece.titleRomaji}</p>
         <p className="reading-intro">{piece.description}</p>
-        {ttsSupported() && voicesLoaded && voices.length === 0 && (
+        {audioSource === 'device' && ttsSupported() && voicesLoaded && voices.length === 0 && (
           <div className="audio-note">
             <p>
-              No Japanese voice was found on this device, so audio playback is unavailable
-              here. Reading, furigana, and explanations all work without it.
+              No Japanese voice was found on this device, so device-voice playback is
+              unavailable here. VOICEVOX voices in 声 Voice settings work without one.
             </p>
             <VoiceDownloadGuidance />
             <button type="button" className="audio-note-button" onClick={onOpenVoice}>
@@ -701,9 +762,10 @@ function Reader({
             </button>
           </div>
         )}
-        {!ttsSupported() && (
+        {audioSource === 'device' && !ttsSupported() && (
           <p className="audio-note">
-            This browser does not support speech playback. Reading works fully without audio.
+            This browser does not support speech playback. VOICEVOX voices in 声 Voice
+            settings still work; reading works fully without audio either way.
           </p>
         )}
 
@@ -876,10 +938,10 @@ function Reader({
                 className="dock-toggle play"
                 onClick={() => {
                   if (paused) {
-                    resumeSpeaking();
+                    controllerRef.current?.resume();
                     setPaused(false);
                   } else {
-                    pauseSpeaking();
+                    controllerRef.current?.pause();
                     setPaused(true);
                   }
                 }}
@@ -1113,7 +1175,10 @@ function SentenceSheet({
 }) {
   const { piece, sentence } = sheet;
   const { voices } = useJapaneseVoices();
-  const voiceReady = voices.length > 0;
+  const audioSource = audioSourceOf(state);
+  const voiceReady = audioSource === 'voicevox' || voices.length > 0;
+  const sheetController = useRef<PlaybackController | null>(null);
+  useEffect(() => () => sheetController.current?.stop(), []);
   const vocabTokens = sentence.tokens.filter((t) => t.vocabId);
 
   return (
@@ -1131,11 +1196,18 @@ function SentenceSheet({
       <button
         type="button"
         className="listen-button"
-        disabled={!ttsSupported() || !voiceReady}
+        disabled={!voiceReady}
         title={voiceReady ? 'Listen' : 'No Japanese voice available on this device'}
         onClick={() => {
+          sheetController.current?.stop();
           stopSpeaking();
-          speak(sentenceText(sentence), { rate: state.speechRate, voiceURI: state.speechVoiceURI });
+          sheetController.current = playSentenceAudio(sentence, {
+            source: audioSource,
+            voicevoxSelection: voicevoxSelectionOf(state),
+            rate: state.speechRate,
+            deviceVoiceURI: state.speechVoiceURI,
+            onEnd: () => {},
+          });
         }}
       >
         ▶ Listen to this sentence
@@ -1211,107 +1283,264 @@ function VoiceSheet({
   state,
   onClose,
   onSelectVoice,
+  onSelectAudioSource,
+  onSelectVoicevox,
 }: {
   state: LearnerState;
   onClose: () => void;
   onSelectVoice: (voiceURI: string | undefined) => void;
+  onSelectAudioSource: (source: AudioSource) => void;
+  onSelectVoicevox: (selection: string) => void;
 }) {
   const { voices, loaded } = useJapaneseVoices();
-  const [previewingURI, setPreviewingURI] = useState<string | null>(null);
+  const [previewing, setPreviewing] = useState<string | null>(null);
+  const previewController = useRef<PlaybackController | null>(null);
   const selected = resolveVoice(state.speechVoiceURI, voices);
   const autoPick = voices[0];
+  const source = audioSourceOf(state);
+  const voicevoxSelection = voicevoxSelectionOf(state);
 
-  const preview = (voice: SpeechSynthesisVoice) => {
+  useEffect(
+    () => () => {
+      previewController.current?.stop();
+      stopSpeaking();
+    },
+    [],
+  );
+
+  const stopPreview = () => {
+    previewController.current?.stop();
+    previewController.current = null;
     stopSpeaking();
-    setPreviewingURI(voice.voiceURI);
+    setPreviewing(null);
+  };
+
+  const previewDevice = (voice: SpeechSynthesisVoice) => {
+    stopPreview();
+    setPreviewing(`device:${voice.voiceURI}`);
     speak(VOICE_PREVIEW_TEXT, {
       rate: state.speechRate,
       voice,
       onEnd: () =>
-        setPreviewingURI((current) => (current === voice.voiceURI ? null : current)),
+        setPreviewing((current) =>
+          current === `device:${voice.voiceURI}` ? null : current,
+        ),
     });
   };
+
+  const previewVoicevox = (selection: string) => {
+    stopPreview();
+    setPreviewing(`voicevox:${selection}`);
+    if (selection === 'cast') {
+      // ゆい -> れん: hear the conversation, not just one voice.
+      const [first, second] = CAST_PREVIEW_SENTENCE_IDS;
+      const firstSentence = { id: first, speaker: 'ゆい' } as Sentence;
+      const secondSentence = { id: second, speaker: 'れん' } as Sentence;
+      previewController.current = playAudioFile(
+        voiceIdForSentence('cast', firstSentence),
+        first,
+        state.speechRate,
+        () => {
+          previewController.current = playAudioFile(
+            voiceIdForSentence('cast', secondSentence),
+            second,
+            state.speechRate,
+            () => setPreviewing(null),
+          );
+        },
+      );
+    } else {
+      previewController.current = playAudioFile(
+        selection,
+        VOICEVOX_PREVIEW_SENTENCE_ID,
+        state.speechRate,
+        () => setPreviewing(null),
+      );
+    }
+  };
+
+  const castSummary = Object.entries(CAST)
+    .map(([speaker, voiceId]) => {
+      const voice = VOICEVOX_VOICES.find((v) => v.id === voiceId);
+      return `${speaker} ${voice?.name ?? voiceId}`;
+    })
+    .join(' · ');
+  const narrationVoice = VOICEVOX_VOICES.find((v) => v.id === NARRATION_VOICE_ID);
 
   return (
     <SheetShell title="Japanese voice" onClose={onClose}>
       <p className="sheet-eyebrow">声 · Audio</p>
       <h2 className="voice-sheet-title">Japanese voice</h2>
 
-      {!ttsSupported() && (
-        <p className="audio-note">
-          This browser does not support speech playback. Reading works fully without audio.
-        </p>
-      )}
+      <div className="segmented voice-source-toggle" role="group" aria-label="Audio source">
+        <button
+          type="button"
+          className={source === 'voicevox' ? 'segment active' : 'segment'}
+          aria-pressed={source === 'voicevox'}
+          onClick={() => onSelectAudioSource('voicevox')}
+        >
+          VOICEVOX
+        </button>
+        <button
+          type="button"
+          className={source === 'device' ? 'segment active' : 'segment'}
+          aria-pressed={source === 'device'}
+          onClick={() => onSelectAudioSource('device')}
+        >
+          Device voices
+        </button>
+      </div>
 
-      {ttsSupported() && !loaded && voices.length === 0 && (
-        <p className="voice-hint">Looking for Japanese voices on this device…</p>
-      )}
-
-      {ttsSupported() && loaded && voices.length === 0 && (
-        <>
-          <p className="audio-note">
-            No Japanese voice was found on this device, so audio playback is unavailable
-            here. Reading, furigana, and explanations all work without it.
-          </p>
-          <VoiceDownloadGuidance />
-        </>
-      )}
-
-      {voices.length > 0 && (
+      {source === 'voicevox' && (
         <>
           <p className="voice-hint">
-            Tap ▶ to hear 「{VOICE_PREVIEW_TEXT}」, tap a voice to use it for listening.
-            {voices.length === 1 &&
-              ' This device exposes only one Japanese voice — a downloaded Enhanced/Siri voice usually sounds much better.'}
+            Pre-generated voices — same on every device, no download needed. Tap ▶ to
+            preview, tap a row to use it. If a line has no recording, your device voice
+            fills in automatically.
           </p>
-          <div className="voice-list" role="radiogroup" aria-label="Japanese voices">
-            {voices.map((voice) => {
-              const isSelected = selected?.voiceURI === voice.voiceURI;
-              const isSaved = state.speechVoiceURI === voice.voiceURI;
+          <div className="voice-list" role="radiogroup" aria-label="VOICEVOX voices">
+            <div className={`voice-row${voicevoxSelection === 'cast' ? ' selected' : ''}`}>
+              <button
+                type="button"
+                className="voice-select"
+                role="radio"
+                aria-checked={voicevoxSelection === 'cast'}
+                onClick={() => onSelectVoicevox('cast')}
+              >
+                <span className="voice-name">
+                  Cast — characters talk to each other
+                  {voicevoxSelection === 'cast' && (
+                    <span className="voice-check" aria-hidden="true"> ✓</span>
+                  )}
+                </span>
+                <span className="voice-meta">
+                  Narration {narrationVoice?.name} · {castSummary}
+                </span>
+              </button>
+              <button
+                type="button"
+                className="voice-preview"
+                aria-label="Preview Cast mode conversation"
+                onClick={() => previewVoicevox('cast')}
+              >
+                {previewing === 'voicevox:cast' ? '♪' : '▶'}
+              </button>
+            </div>
+            {VOICEVOX_VOICES.map((voice) => {
+              const isSelected = voicevoxSelection === voice.id;
               return (
-                <div
-                  key={voice.voiceURI}
-                  className={`voice-row${isSelected ? ' selected' : ''}`}
-                >
+                <div key={voice.id} className={`voice-row${isSelected ? ' selected' : ''}`}>
                   <button
                     type="button"
                     className="voice-select"
                     role="radio"
                     aria-checked={isSelected}
-                    onClick={() => onSelectVoice(voice.voiceURI)}
+                    onClick={() => onSelectVoicevox(voice.id)}
                   >
                     <span className="voice-name">
                       {voice.name}
                       {isSelected && <span className="voice-check" aria-hidden="true"> ✓</span>}
                     </span>
-                    <span className="voice-meta">
-                      {voice.lang} · {voice.localService ? 'On device' : 'Online'}
-                      {voice === autoPick && ' · Best available'}
-                      {isSelected && !isSaved && ' · Auto-picked'}
-                    </span>
+                    <span className="voice-meta">{voice.description}</span>
                   </button>
                   <button
                     type="button"
                     className="voice-preview"
                     aria-label={`Preview ${voice.name}`}
-                    onClick={() => preview(voice)}
+                    onClick={() => previewVoicevox(voice.id)}
                   >
-                    {previewingURI === voice.voiceURI ? '♪' : '▶'}
+                    {previewing === `voicevox:${voice.id}` ? '♪' : '▶'}
                   </button>
                 </div>
               );
             })}
           </div>
-          {state.speechVoiceURI && (
-            <button
-              type="button"
-              className="ghost-button voice-auto"
-              onClick={() => onSelectVoice(undefined)}
-            >
-              Use best available automatically
-            </button>
+          <p className="voice-credits">
+            {VOICEVOX_VOICES.map((v) => v.credit).join(' · ')}
+          </p>
+        </>
+      )}
+
+      {source === 'device' && (
+        <>
+          {!ttsSupported() && (
+            <p className="audio-note">
+              This browser does not support speech playback. VOICEVOX voices above still
+              work; reading works fully without audio either way.
+            </p>
           )}
-          <VoiceDownloadGuidance />
+
+          {ttsSupported() && !loaded && voices.length === 0 && (
+            <p className="voice-hint">Looking for Japanese voices on this device…</p>
+          )}
+
+          {ttsSupported() && loaded && voices.length === 0 && (
+            <>
+              <p className="audio-note">
+                No Japanese voice was found on this device. VOICEVOX voices above work
+                without one.
+              </p>
+              <VoiceDownloadGuidance />
+            </>
+          )}
+
+          {voices.length > 0 && (
+            <>
+              <p className="voice-hint">
+                Tap ▶ to hear 「{VOICE_PREVIEW_TEXT}」, tap a voice to use it for listening.
+                {voices.length === 1 &&
+                  ' This device exposes only one Japanese voice — a downloaded Enhanced/Siri voice usually sounds much better.'}
+              </p>
+              <div className="voice-list" role="radiogroup" aria-label="Japanese voices">
+                {voices.map((voice) => {
+                  const isSelected = selected?.voiceURI === voice.voiceURI;
+                  const isSaved = state.speechVoiceURI === voice.voiceURI;
+                  return (
+                    <div
+                      key={voice.voiceURI}
+                      className={`voice-row${isSelected ? ' selected' : ''}`}
+                    >
+                      <button
+                        type="button"
+                        className="voice-select"
+                        role="radio"
+                        aria-checked={isSelected}
+                        onClick={() => onSelectVoice(voice.voiceURI)}
+                      >
+                        <span className="voice-name">
+                          {voice.name}
+                          {isSelected && <span className="voice-check" aria-hidden="true"> ✓</span>}
+                        </span>
+                        <span className="voice-meta">
+                          {voice.lang} · {voice.localService ? 'On device' : 'Online'}
+                          {voice === autoPick && ' · Best available'}
+                          {isSelected && !isSaved && ' · Auto-picked'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        className="voice-preview"
+                        aria-label={`Preview ${voice.name}`}
+                        onClick={() => previewDevice(voice)}
+                      >
+                        {previewing === `device:${voice.voiceURI}` ? '♪' : '▶'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+              {state.speechVoiceURI && (
+                <button
+                  type="button"
+                  className="ghost-button voice-auto"
+                  onClick={() => onSelectVoice(undefined)}
+                >
+                  Use best available automatically
+                </button>
+              )}
+              <VoiceDownloadGuidance />
+            </>
+          )}
         </>
       )}
     </SheetShell>

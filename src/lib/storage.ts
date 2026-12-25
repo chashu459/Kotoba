@@ -7,6 +7,8 @@ export const defaultState: LearnerState = {
   version: 1,
   assistance: { level: 'light', ...ASSISTANCE_PRESETS.light },
   speechRate: 0.85,
+  audioSource: 'voicevox',
+  voicevoxSelection: 'cast',
   pieces: {},
   words: {},
 };
