@@ -1,0 +1,1278 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type {
+  AssistanceLevel,
+  Familiarity,
+  LearnerState,
+  Piece,
+  Sentence,
+  Token,
+} from './types';
+import { ASSISTANCE_PRESETS, FAMILIARITY_LEVELS } from './types';
+import { CATEGORIES, PIECES, VOCAB, pieceVocabIds, sentenceText } from './data/content';
+import { formatMinutes, loadState, saveState } from './lib/storage';
+import {
+  pauseSpeaking,
+  resumeSpeaking,
+  speak,
+  stopSpeaking,
+  ttsSupported,
+  whenVoicesReady,
+} from './lib/tts';
+
+type View = { kind: 'library' } | { kind: 'reader'; pieceId: string } | { kind: 'words' };
+
+type Sheet =
+  | {
+      type: 'word';
+      vocabId: string;
+      surface?: string;
+      contextMeaning?: string;
+      contextSentence?: string;
+    }
+  | { type: 'sentence'; piece: Piece; sentence: Sentence; index: number }
+  | null;
+
+function viewFromHash(): View {
+  const hash = window.location.hash;
+  const match = hash.match(/^#\/read\/(.+)$/);
+  if (match && PIECES.some((p) => p.id === match[1])) return { kind: 'reader', pieceId: match[1] };
+  if (hash === '#/words') return { kind: 'words' };
+  return { kind: 'library' };
+}
+
+function hashForView(view: View): string {
+  if (view.kind === 'reader') return `#/read/${view.pieceId}`;
+  if (view.kind === 'words') return '#/words';
+  return '#/';
+}
+
+/** Tap that does not fire while scrolling: small movement, short duration. */
+function useTap(onTap: () => void) {
+  const start = useRef<{ x: number; y: number; t: number } | null>(null);
+  return {
+    onPointerDown: (e: React.PointerEvent) => {
+      start.current = { x: e.clientX, y: e.clientY, t: Date.now() };
+    },
+    onPointerUp: (e: React.PointerEvent) => {
+      const s = start.current;
+      start.current = null;
+      if (!s) return;
+      const moved = Math.hypot(e.clientX - s.x, e.clientY - s.y);
+      if (moved < 12 && Date.now() - s.t < 600) {
+        e.stopPropagation();
+        onTap();
+      }
+    },
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        onTap();
+      }
+    },
+  };
+}
+
+function RubyToken({ token, furigana }: { token: Token; furigana: boolean }) {
+  if (!furigana || !token.ruby) return <>{token.surface}</>;
+  return (
+    <>
+      {token.ruby.map((part, i) =>
+        part.reading ? (
+          <ruby key={i}>
+            {part.base}
+            <rt>{part.reading}</rt>
+          </ruby>
+        ) : (
+          <span key={i}>{part.base}</span>
+        ),
+      )}
+    </>
+  );
+}
+
+function WordToken({
+  token,
+  furigana,
+  level,
+  onTap,
+}: {
+  token: Token;
+  furigana: boolean;
+  level?: Familiarity;
+  onTap: () => void;
+}) {
+  const tap = useTap(onTap);
+  return (
+    <span
+      className={`token token-word${level ? ` fam-${level}` : ''}`}
+      role="button"
+      tabIndex={0}
+      aria-label={`${token.surface} — tap for meaning`}
+      {...tap}
+    >
+      <RubyToken token={token} furigana={furigana} />
+    </span>
+  );
+}
+
+export default function App() {
+  const [state, setState] = useState<LearnerState>(loadState);
+  const [view, setView] = useState<View>(viewFromHash);
+  const [sheet, setSheet] = useState<Sheet>(null);
+
+  const update = useCallback((fn: (prev: LearnerState) => LearnerState) => {
+    setState((prev) => {
+      const next = fn(prev);
+      saveState(next);
+      return next;
+    });
+  }, []);
+
+  const navigate = useCallback((next: View) => {
+    stopSpeaking();
+    setSheet(null);
+    setView(next);
+    const hash = hashForView(next);
+    if (window.location.hash !== hash) window.history.pushState(null, '', hash);
+    if (next.kind !== 'reader') window.scrollTo({ top: 0 });
+  }, []);
+
+  useEffect(() => {
+    const onPop = () => {
+      stopSpeaking();
+      setSheet(null);
+      setView(viewFromHash());
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  useEffect(() => {
+    document.body.style.overflow = sheet ? 'hidden' : '';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSheet(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = '';
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [sheet]);
+
+  const openPiece = useCallback(
+    (pieceId: string) => {
+      update((prev) => ({
+        ...prev,
+        lastPieceId: pieceId,
+        pieces: {
+          ...prev.pieces,
+          [pieceId]: {
+            ...(prev.pieces[pieceId] ?? {
+              progress: 0,
+              scrollY: 0,
+              lastSentenceIndex: 0,
+              seconds: 0,
+              completed: false,
+            }),
+            lastReadAt: Date.now(),
+          },
+        },
+      }));
+      navigate({ kind: 'reader', pieceId });
+    },
+    [navigate, update],
+  );
+
+  const recordEncounter = useCallback(
+    (vocabId: string, piece: Piece, sentence: Sentence) => {
+      update((prev) => {
+        const existing = prev.words[vocabId];
+        const context = sentenceText(sentence);
+        const already = existing?.encounters.some(
+          (e) => e.pieceId === piece.id && e.sentenceId === sentence.id,
+        );
+        const encounters = already
+          ? (existing?.encounters ?? [])
+          : [
+              ...(existing?.encounters ?? []),
+              { pieceId: piece.id, sentenceId: sentence.id, context, at: Date.now() },
+            ].slice(-20);
+        return {
+          ...prev,
+          words: {
+            ...prev.words,
+            [vocabId]: {
+              level: existing?.level ?? 'encountered',
+              encounters,
+              lastSeenAt: Date.now(),
+            },
+          },
+        };
+      });
+    },
+    [update],
+  );
+
+  const openWord = useCallback(
+    (vocabId: string, piece?: Piece, sentence?: Sentence, token?: Token) => {
+      if (piece && sentence) recordEncounter(vocabId, piece, sentence);
+      setSheet({
+        type: 'word',
+        vocabId,
+        surface: token?.surface,
+        contextMeaning: token?.contextMeaning,
+        contextSentence: sentence ? sentenceText(sentence) : undefined,
+      });
+    },
+    [recordEncounter],
+  );
+
+  const setFamiliarity = useCallback(
+    (vocabId: string, level: Familiarity) => {
+      update((prev) => ({
+        ...prev,
+        words: {
+          ...prev.words,
+          [vocabId]: {
+            ...(prev.words[vocabId] ?? { encounters: [], lastSeenAt: Date.now() }),
+            level,
+          },
+        },
+      }));
+    },
+    [update],
+  );
+
+  const currentPiece =
+    view.kind === 'reader' ? PIECES.find((p) => p.id === view.pieceId) : undefined;
+
+  return (
+    <div className="app">
+      {view.kind === 'library' && (
+        <Library state={state} onOpen={openPiece} onWords={() => navigate({ kind: 'words' })} />
+      )}
+      {view.kind === 'words' && (
+        <WordsView
+          state={state}
+          onBack={() => navigate({ kind: 'library' })}
+          onOpenPiece={openPiece}
+          onOpenWord={(vocabId) => openWord(vocabId)}
+        />
+      )}
+      {view.kind === 'reader' && currentPiece && (
+        <Reader
+          key={currentPiece.id}
+          piece={currentPiece}
+          state={state}
+          update={update}
+          onBack={() => navigate({ kind: 'library' })}
+          onWords={() => navigate({ kind: 'words' })}
+          onOpenWord={openWord}
+          onOpenSentence={(sentence, index) =>
+            setSheet({ type: 'sentence', piece: currentPiece, sentence, index })
+          }
+        />
+      )}
+
+      {sheet?.type === 'word' && (
+        <WordSheet
+          sheet={sheet}
+          state={state}
+          onClose={() => setSheet(null)}
+          onSetFamiliarity={setFamiliarity}
+        />
+      )}
+      {sheet?.type === 'sentence' && (
+        <SentenceSheet
+          sheet={sheet}
+          state={state}
+          onClose={() => setSheet(null)}
+          onOpenWord={openWord}
+        />
+      )}
+    </div>
+  );
+}
+
+/* ---------------- Library ---------------- */
+
+function Library({
+  state,
+  onOpen,
+  onWords,
+}: {
+  state: LearnerState;
+  onOpen: (pieceId: string) => void;
+  onWords: () => void;
+}) {
+  const [category, setCategory] = useState<string>('all');
+  const lastPiece = state.lastPieceId
+    ? PIECES.find((p) => p.id === state.lastPieceId)
+    : undefined;
+  const lastProgress = lastPiece ? state.pieces[lastPiece.id] : undefined;
+  const wordCount = Object.keys(state.words).length;
+  const visible =
+    category === 'all' ? PIECES : PIECES.filter((p) => p.category === category);
+
+  return (
+    <main className="page library">
+      <header className="hero">
+        <div className="hero-top">
+          <p className="brand">
+            言葉 <span>Kotoba</span>
+          </p>
+          <button type="button" className="nav-button" onClick={onWords}>
+            Words &amp; progress
+            {wordCount > 0 && <span className="badge">{wordCount}</span>}
+          </button>
+        </div>
+        <h1>Read Japanese you actually want to finish.</h1>
+        <p className="hero-sub">
+          Interesting stories, conversations, and articles — with furigana, romaji, and
+          explanations one tap away, and assistance you can fade as reading gets easier.
+          Ten quiet minutes is enough.
+        </p>
+      </header>
+
+      {lastPiece && lastProgress && !lastProgress.completed && lastProgress.progress > 0.01 && (
+        <button type="button" className="continue-card" onClick={() => onOpen(lastPiece.id)}>
+          <span className="continue-label">Continue reading</span>
+          <span className="continue-title">{lastPiece.title}</span>
+          <span className="progress-track" aria-hidden="true">
+            <span
+              className="progress-fill"
+              style={{ width: `${Math.round(lastProgress.progress * 100)}%` }}
+            />
+          </span>
+          <span className="continue-meta">
+            {Math.round(lastProgress.progress * 100)}% · {formatMinutes(lastProgress.seconds)} so
+            far
+          </span>
+        </button>
+      )}
+
+      <nav className="category-chips" aria-label="Categories">
+        <button
+          type="button"
+          className={category === 'all' ? 'chip active' : 'chip'}
+          onClick={() => setCategory('all')}
+        >
+          All
+        </button>
+        {CATEGORIES.map((cat) => (
+          <button
+            key={cat.id}
+            type="button"
+            className={category === cat.id ? 'chip active' : 'chip'}
+            onClick={() => setCategory(cat.id)}
+          >
+            {cat.labelJa} · {cat.label}
+          </button>
+        ))}
+      </nav>
+
+      <section className="piece-grid">
+        {visible.map((piece) => {
+          const progress = state.pieces[piece.id];
+          const cat = CATEGORIES.find((c) => c.id === piece.category);
+          return (
+            <article key={piece.id} className="piece-card">
+              <p className="piece-eyebrow">
+                {cat?.labelJa} · {cat?.label}
+                {piece.series ? ` · ${piece.series}` : ''}
+              </p>
+              <h2 className="piece-title">{piece.title}</h2>
+              <p className="piece-romaji">{piece.titleRomaji}</p>
+              <p className="piece-desc">{piece.description}</p>
+              <p className="piece-meta">
+                {piece.level} · ~{piece.estimatedMinutes} min · {piece.sentences.length} sentences
+                · {pieceVocabIds(piece).length} tappable words
+              </p>
+              {progress && progress.progress > 0.01 && (
+                <span className="progress-track" aria-hidden="true">
+                  <span
+                    className="progress-fill"
+                    style={{ width: `${Math.round(progress.progress * 100)}%` }}
+                  />
+                </span>
+              )}
+              <button type="button" className="primary-button" onClick={() => onOpen(piece.id)}>
+                {progress?.completed
+                  ? 'Read again'
+                  : progress && progress.progress > 0.01
+                    ? `Continue · ${Math.round(progress.progress * 100)}%`
+                    : 'Start reading'}
+              </button>
+            </article>
+          );
+        })}
+        {visible.length === 0 && (
+          <p className="empty-note">
+            Nothing here yet — this category is waiting for its first piece. The library grows
+            one good text at a time.
+          </p>
+        )}
+      </section>
+
+      <footer className="library-footer">
+        <p>
+          Assistance fades with you: <strong>Independent</strong> (Japanese only),{' '}
+          <strong>Light</strong> (furigana), <strong>Guided</strong> (romaji + translation).
+          Tap any underlined word, or a whole sentence, whenever you want help.
+        </p>
+      </footer>
+    </main>
+  );
+}
+
+/* ---------------- Reader ---------------- */
+
+const ASSISTANCE_LABELS: { id: AssistanceLevel; label: string; ja: string }[] = [
+  { id: 'independent', label: 'Independent', ja: '自力' },
+  { id: 'light', label: 'Light', ja: '少し' },
+  { id: 'guided', label: 'Guided', ja: 'ガイド' },
+];
+
+function Reader({
+  piece,
+  state,
+  update,
+  onBack,
+  onWords,
+  onOpenWord,
+  onOpenSentence,
+}: {
+  piece: Piece;
+  state: LearnerState;
+  update: (fn: (prev: LearnerState) => LearnerState) => void;
+  onBack: () => void;
+  onWords: () => void;
+  onOpenWord: (vocabId: string, piece: Piece, sentence: Sentence, token: Token) => void;
+  onOpenSentence: (sentence: Sentence, index: number) => void;
+}) {
+  const settings = state.assistance;
+  const [scrollProgress, setScrollProgress] = useState(
+    () => state.pieces[piece.id]?.progress ?? 0,
+  );
+  const [dockVisible, setDockVisible] = useState(true);
+  const [revealedChunks, setRevealedChunks] = useState<Set<string>>(new Set());
+  const [revealedTranslations, setRevealedTranslations] = useState<Set<string>>(new Set());
+  const [playingIndex, setPlayingIndex] = useState<number | null>(null);
+  const [paused, setPaused] = useState(false);
+  const [voiceReady, setVoiceReady] = useState<boolean | null>(null);
+  const playToken = useRef(0);
+  const lastScrollY = useRef(0);
+  const saveTimer = useRef<number | null>(null);
+
+  const audioAvailable = ttsSupported() && voiceReady === true;
+
+  useEffect(() => whenVoicesReady((voice) => setVoiceReady(Boolean(voice))), []);
+
+  // Restore reading position.
+  useEffect(() => {
+    const saved = state.pieces[piece.id]?.scrollY ?? 0;
+    const raf = requestAnimationFrame(() => window.scrollTo({ top: saved }));
+    lastScrollY.current = saved;
+    return () => cancelAnimationFrame(raf);
+    // Only on mount for this piece.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [piece.id]);
+
+  // Track scroll progress + persist position (throttled); dock hides on scroll down.
+  useEffect(() => {
+    const onScroll = () => {
+      const y = window.scrollY;
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      const progress = max > 0 ? Math.min(1, Math.max(0, y / max)) : 0;
+      setScrollProgress(progress);
+      if (y > lastScrollY.current + 24 && y > 160) setDockVisible(false);
+      if (y < lastScrollY.current - 8 || y < 160) setDockVisible(true);
+      lastScrollY.current = y;
+      if (saveTimer.current) window.clearTimeout(saveTimer.current);
+      saveTimer.current = window.setTimeout(() => {
+        update((prev) => {
+          const existing = prev.pieces[piece.id];
+          if (!existing) return prev;
+          return {
+            ...prev,
+            pieces: {
+              ...prev.pieces,
+              [piece.id]: {
+                ...existing,
+                scrollY: y,
+                progress: Math.max(existing.progress, progress),
+                completed: existing.completed || progress > 0.92,
+                lastReadAt: Date.now(),
+              },
+            },
+          };
+        });
+      }, 350);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (saveTimer.current) window.clearTimeout(saveTimer.current);
+    };
+  }, [piece.id, update]);
+
+  // Approximate reading time while the reader is open and visible.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      update((prev) => {
+        const existing = prev.pieces[piece.id];
+        if (!existing) return prev;
+        return {
+          ...prev,
+          pieces: {
+            ...prev.pieces,
+            [piece.id]: { ...existing, seconds: existing.seconds + 5 },
+          },
+        };
+      });
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [piece.id, update]);
+
+  const stopPlayback = useCallback(() => {
+    playToken.current += 1;
+    stopSpeaking();
+    setPlayingIndex(null);
+    setPaused(false);
+  }, []);
+
+  useEffect(() => stopPlayback, [stopPlayback]);
+
+  const playFrom = useCallback(
+    (index: number) => {
+      if (!audioAvailable) return;
+      const token = ++playToken.current;
+      stopSpeaking();
+      setPaused(false);
+      const speakAt = (i: number) => {
+        if (playToken.current !== token) return;
+        if (i >= piece.sentences.length) {
+          setPlayingIndex(null);
+          return;
+        }
+        setPlayingIndex(i);
+        document
+          .getElementById(`sentence-${piece.sentences[i].id}`)
+          ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        speak(sentenceText(piece.sentences[i]), {
+          rate: state.speechRate,
+          onEnd: () => speakAt(i + 1),
+        });
+      };
+      speakAt(index);
+    },
+    [audioAvailable, piece, state.speechRate],
+  );
+
+  const playSentence = useCallback(
+    (sentence: Sentence, index: number) => {
+      if (!audioAvailable) return;
+      const token = ++playToken.current;
+      stopSpeaking();
+      setPaused(false);
+      setPlayingIndex(index);
+      speak(sentenceText(sentence), {
+        rate: state.speechRate,
+        onEnd: () => {
+          if (playToken.current === token) setPlayingIndex(null);
+        },
+      });
+    },
+    [audioAvailable, state.speechRate],
+  );
+
+  const setLevel = (level: AssistanceLevel) => {
+    update((prev) => ({
+      ...prev,
+      assistance: { level, ...ASSISTANCE_PRESETS[level] },
+    }));
+  };
+
+  const toggleSetting = (key: 'furigana' | 'romaji' | 'translation' | 'chunked') => {
+    update((prev) => ({
+      ...prev,
+      assistance: { ...prev.assistance, [key]: !prev.assistance[key] },
+    }));
+  };
+
+  const cycleRate = () => {
+    const rates = [0.7, 0.85, 1];
+    const next = rates[(rates.indexOf(state.speechRate) + 1) % rates.length] ?? 0.85;
+    update((prev) => ({ ...prev, speechRate: next }));
+  };
+
+  const toggleInSet = (
+    setter: React.Dispatch<React.SetStateAction<Set<string>>>,
+    key: string,
+  ) => {
+    setter((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  return (
+    <main className="page reader">
+      <header className="reader-header">
+        <button type="button" className="icon-button" onClick={onBack} aria-label="Back to library">
+          ←
+        </button>
+        <div className="reader-header-title">
+          <p className="reader-title-ja">{piece.title}</p>
+          <p className="reader-title-meta">
+            {piece.series ? `${piece.series} · ` : ''}
+            {Math.round(scrollProgress * 100)}% read
+          </p>
+        </div>
+        <button type="button" className="icon-button wide" onClick={onWords}>
+          Words
+        </button>
+        <span className="reader-progress" aria-hidden="true">
+          <span style={{ width: `${scrollProgress * 100}%` }} />
+        </span>
+      </header>
+
+      <article className="reading-column">
+        <h1 className="reading-title">{piece.title}</h1>
+        <p className="reading-subtitle">{piece.titleRomaji}</p>
+        <p className="reading-intro">{piece.description}</p>
+        {ttsSupported() && voiceReady === false && (
+          <p className="audio-note">
+            No Japanese voice was found on this device, so audio playback is unavailable here.
+            Reading, furigana, and explanations all work without it.
+          </p>
+        )}
+        {!ttsSupported() && (
+          <p className="audio-note">
+            This browser does not support speech playback. Reading works fully without audio.
+          </p>
+        )}
+
+        {piece.sentences.map((sentence, index) => {
+          const showTranslation =
+            settings.translation || revealedTranslations.has(sentence.id);
+          return (
+            <section
+              key={sentence.id}
+              id={`sentence-${sentence.id}`}
+              className={`sentence-block${playingIndex === index ? ' playing' : ''}`}
+            >
+              {sentence.speaker && <p className="speaker">{sentence.speaker}</p>}
+              {settings.chunked ? (
+                <div className="chunk-flow" aria-label="Chunked sentence">
+                  {sentence.chunks.map((chunk, ci) => {
+                    const key = `${sentence.id}:${ci}`;
+                    const revealed = revealedChunks.has(key);
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        className={`chunk${revealed ? ' revealed' : ''}`}
+                        onClick={() => toggleInSet(setRevealedChunks, key)}
+                        aria-expanded={revealed}
+                      >
+                        <span className="chunk-jp">{chunk.jp}</span>
+                        {settings.romaji && <span className="chunk-romaji">{chunk.romaji}</span>}
+                        <span className="chunk-meaning">
+                          {revealed ? chunk.meaning : 'tap for meaning'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <SentenceText
+                  sentence={sentence}
+                  furigana={settings.furigana}
+                  state={state}
+                  onOpenWord={(token) =>
+                    token.vocabId && onOpenWord(token.vocabId, piece, sentence, token)
+                  }
+                  onOpenSentence={() => onOpenSentence(sentence, index)}
+                />
+              )}
+              {settings.romaji && !settings.chunked && (
+                <p className="sentence-romaji">{sentence.romaji}</p>
+              )}
+              {showTranslation && <p className="sentence-translation">{sentence.translation}</p>}
+              <div className="sentence-actions">
+                <button
+                  type="button"
+                  className="sentence-action"
+                  disabled={!audioAvailable}
+                  title={audioAvailable ? 'Listen to this sentence' : 'No Japanese voice available'}
+                  onClick={() => playSentence(sentence, index)}
+                >
+                  ▶ Listen
+                </button>
+                {!settings.translation && (
+                  <button
+                    type="button"
+                    className="sentence-action"
+                    onClick={() => toggleInSet(setRevealedTranslations, sentence.id)}
+                  >
+                    {revealedTranslations.has(sentence.id) ? 'Hide translation' : '訳 Translation'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="sentence-action"
+                  onClick={() => onOpenSentence(sentence, index)}
+                >
+                  解説 Explain
+                </button>
+              </div>
+            </section>
+          );
+        })}
+
+        <footer className="reading-end">
+          <p>— おわり —</p>
+          <p className="reading-end-note">
+            You met {pieceVocabIds(piece).length} tappable words in this piece. Words you tapped
+            are waiting in Words &amp; progress, with the sentences you met them in.
+          </p>
+          <button type="button" className="primary-button" onClick={onWords}>
+            See words &amp; progress
+          </button>
+          <button type="button" className="ghost-button" onClick={onBack}>
+            Back to library
+          </button>
+        </footer>
+      </article>
+
+      {!dockVisible && (
+        <button
+          type="button"
+          className="dock-handle"
+          onClick={() => setDockVisible(true)}
+          aria-label="Show reading controls"
+        >
+          読み方 · Controls
+        </button>
+      )}
+      <div className={`dock${dockVisible ? '' : ' dock-hidden'}`}>
+        <div className="segmented" role="group" aria-label="Assistance level">
+          {ASSISTANCE_LABELS.map(({ id, label, ja }) => (
+            <button
+              key={id}
+              type="button"
+              className={settings.level === id ? 'segment active' : 'segment'}
+              aria-pressed={settings.level === id}
+              onClick={() => setLevel(id)}
+            >
+              <span className="segment-ja">{ja}</span>
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="dock-row">
+          <button
+            type="button"
+            className={settings.furigana ? 'dock-toggle active' : 'dock-toggle'}
+            aria-pressed={settings.furigana}
+            onClick={() => toggleSetting('furigana')}
+          >
+            ふりがな
+          </button>
+          <button
+            type="button"
+            className={settings.romaji ? 'dock-toggle active' : 'dock-toggle'}
+            aria-pressed={settings.romaji}
+            onClick={() => toggleSetting('romaji')}
+          >
+            Romaji
+          </button>
+          <button
+            type="button"
+            className={settings.translation ? 'dock-toggle active' : 'dock-toggle'}
+            aria-pressed={settings.translation}
+            onClick={() => toggleSetting('translation')}
+          >
+            訳
+          </button>
+          <button
+            type="button"
+            className={settings.chunked ? 'dock-toggle active' : 'dock-toggle'}
+            aria-pressed={settings.chunked}
+            onClick={() => toggleSetting('chunked')}
+          >
+            Chunks
+          </button>
+          {playingIndex === null ? (
+            <button
+              type="button"
+              className="dock-toggle play"
+              disabled={!audioAvailable}
+              aria-label="Play whole passage"
+              title={audioAvailable ? 'Play whole passage' : 'No Japanese voice available'}
+              onClick={() => playFrom(0)}
+            >
+              ▶
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="dock-toggle play"
+                onClick={() => {
+                  if (paused) {
+                    resumeSpeaking();
+                    setPaused(false);
+                  } else {
+                    pauseSpeaking();
+                    setPaused(true);
+                  }
+                }}
+              >
+                {paused ? '▶ Resume' : '❚❚ Pause'}
+              </button>
+              <button type="button" className="dock-toggle" onClick={stopPlayback}>
+                ■ Stop
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            className="dock-toggle"
+            onClick={cycleRate}
+            aria-label="Playback speed"
+            title="Playback speed"
+          >
+            {state.speechRate}×
+          </button>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+function SentenceText({
+  sentence,
+  furigana,
+  state,
+  onOpenWord,
+  onOpenSentence,
+}: {
+  sentence: Sentence;
+  furigana: boolean;
+  state: LearnerState;
+  onOpenWord: (token: Token) => void;
+  onOpenSentence: () => void;
+}) {
+  const tap = useTap(onOpenSentence);
+  return (
+    <p
+      className="sentence-text"
+      role="button"
+      tabIndex={0}
+      aria-label="Sentence — tap for explanation"
+      {...tap}
+    >
+      {sentence.tokens.map((token, i) =>
+        token.vocabId ? (
+          <WordToken
+            key={i}
+            token={token}
+            furigana={furigana}
+            level={state.words[token.vocabId]?.level}
+            onTap={() => onOpenWord(token)}
+          />
+        ) : (
+          <span key={i} className="token">
+            <RubyToken token={token} furigana={furigana} />
+          </span>
+        ),
+      )}
+    </p>
+  );
+}
+
+/* ---------------- Bottom sheets ---------------- */
+
+function SheetShell({
+  title,
+  onClose,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="sheet-backdrop" onClick={onClose}>
+      <div
+        className="sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="sheet-handle" aria-hidden="true" />
+        <button type="button" className="sheet-close" onClick={onClose} aria-label="Close">
+          ×
+        </button>
+        <div className="sheet-body">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+function WordSheet({
+  sheet,
+  state,
+  onClose,
+  onSetFamiliarity,
+}: {
+  sheet: Extract<Sheet, { type: 'word' }>;
+  state: LearnerState;
+  onClose: () => void;
+  onSetFamiliarity: (vocabId: string, level: Familiarity) => void;
+}) {
+  const entry = VOCAB[sheet.vocabId];
+  const [voiceReady, setVoiceReady] = useState<boolean | null>(null);
+  useEffect(() => whenVoicesReady((voice) => setVoiceReady(Boolean(voice))), []);
+  if (!entry) return null;
+  const progress = state.words[entry.id];
+  const dictionaryForm = entry.dictionaryForm ?? entry.word;
+  const showDictionaryForm = sheet.surface && sheet.surface !== dictionaryForm;
+
+  return (
+    <SheetShell title={entry.word} onClose={onClose}>
+      <div className="word-head">
+        <div>
+          <p className="word-surface">{entry.word}</p>
+          <p className="word-reading">
+            {entry.reading} · {entry.romaji}
+          </p>
+        </div>
+        <button
+          type="button"
+          className="listen-button"
+          disabled={!ttsSupported() || voiceReady !== true}
+          title={
+            voiceReady === true ? 'Listen' : 'No Japanese voice available on this device'
+          }
+          onClick={() => speak(entry.word, { rate: state.speechRate })}
+        >
+          ▶ Listen
+        </button>
+      </div>
+
+      <p className="word-meaning">{entry.meaning}</p>
+      <p className="word-meta">
+        <span className="meta-chip">{entry.partOfSpeech}</span>
+        {showDictionaryForm && (
+          <span className="meta-chip">
+            {sheet.surface} → dictionary form {dictionaryForm}
+          </span>
+        )}
+      </p>
+
+      {sheet.contextMeaning && (
+        <div className="sheet-section highlight">
+          <h3>In this sentence</h3>
+          <p>{sheet.contextMeaning}</p>
+          {sheet.contextSentence && <p className="context-sentence">{sheet.contextSentence}</p>}
+        </div>
+      )}
+
+      <div className="sheet-section">
+        <h3>How it is used</h3>
+        <p>{entry.usage}</p>
+      </div>
+
+      {entry.examples && entry.examples.length > 0 && (
+        <div className="sheet-section">
+          <h3>Example</h3>
+          {entry.examples.map((example, i) => (
+            <div key={i} className="example">
+              <p className="example-jp">{example.jp}</p>
+              <p className="example-en">{example.en}</p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="sheet-section">
+        <h3>How well do you recognize it while reading?</h3>
+        <div className="familiarity-grid" role="group" aria-label="Word familiarity">
+          {FAMILIARITY_LEVELS.map(({ id, label, hint }) => (
+            <button
+              key={id}
+              type="button"
+              className={`familiarity-option${progress?.level === id ? ' active' : ''}`}
+              aria-pressed={progress?.level === id}
+              onClick={() => onSetFamiliarity(entry.id, id)}
+            >
+              <span className="familiarity-label">{label}</span>
+              <span className="familiarity-hint">{hint}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {progress && progress.encounters.length > 0 && (
+        <div className="sheet-section">
+          <h3>Where you have met it</h3>
+          <ul className="encounter-list">
+            {[...progress.encounters].reverse().slice(0, 4).map((encounter, i) => {
+              const piece = PIECES.find((p) => p.id === encounter.pieceId);
+              return (
+                <li key={i}>
+                  <span className="encounter-context">{encounter.context}</span>
+                  {piece && <span className="encounter-piece">{piece.title}</span>}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+    </SheetShell>
+  );
+}
+
+function SentenceSheet({
+  sheet,
+  state,
+  onClose,
+  onOpenWord,
+}: {
+  sheet: Extract<Sheet, { type: 'sentence' }>;
+  state: LearnerState;
+  onClose: () => void;
+  onOpenWord: (vocabId: string, piece: Piece, sentence: Sentence, token: Token) => void;
+}) {
+  const { piece, sentence } = sheet;
+  const [voiceReady, setVoiceReady] = useState<boolean | null>(null);
+  useEffect(() => whenVoicesReady((voice) => setVoiceReady(Boolean(voice))), []);
+  const vocabTokens = sentence.tokens.filter((t) => t.vocabId);
+
+  return (
+    <SheetShell title="Sentence explanation" onClose={onClose}>
+      <p className="sheet-eyebrow">Sentence {sheet.index + 1} · {piece.title}</p>
+      <p className="sheet-sentence">
+        {sentence.tokens.map((token, i) => (
+          <span key={i}>
+            <RubyToken token={token} furigana />
+          </span>
+        ))}
+      </p>
+      <p className="sentence-romaji">{sentence.romaji}</p>
+      <p className="sheet-translation">{sentence.translation}</p>
+      <button
+        type="button"
+        className="listen-button"
+        disabled={!ttsSupported() || voiceReady !== true}
+        title={voiceReady === true ? 'Listen' : 'No Japanese voice available on this device'}
+        onClick={() => {
+          stopSpeaking();
+          speak(sentenceText(sentence), { rate: state.speechRate });
+        }}
+      >
+        ▶ Listen to this sentence
+      </button>
+
+      <div className="sheet-section">
+        <h3>Chunk by chunk</h3>
+        <div className="chunk-table">
+          {sentence.chunks.map((chunk, i) => (
+            <div key={i} className="chunk-row">
+              <span className="chunk-row-jp">{chunk.jp}</span>
+              <span className="chunk-row-romaji">{chunk.romaji}</span>
+              <span className="chunk-row-meaning">{chunk.meaning}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {vocabTokens.length > 0 && (
+        <div className="sheet-section">
+          <h3>Vocabulary in this sentence</h3>
+          <div className="vocab-chips">
+            {vocabTokens.map((token, i) => {
+              const entry = VOCAB[token.vocabId as string];
+              if (!entry) return null;
+              return (
+                <button
+                  key={i}
+                  type="button"
+                  className="vocab-chip"
+                  onClick={() => onOpenWord(entry.id, piece, sentence, token)}
+                >
+                  <span className="vocab-chip-word">{token.surface}</span>
+                  <span className="vocab-chip-meaning">
+                    {token.contextMeaning ?? entry.meaning}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {sentence.grammar && sentence.grammar.length > 0 && (
+        <div className="sheet-section">
+          <h3>Grammar notes</h3>
+          {sentence.grammar.map((note, i) => (
+            <div key={i} className="grammar-note">
+              <p className="grammar-pattern">{note.pattern}</p>
+              <p>{note.explanation}</p>
+            </div>
+          ))}
+        </div>
+      )}
+    </SheetShell>
+  );
+}
+
+/* ---------------- Words & progress ---------------- */
+
+function WordsView({
+  state,
+  onBack,
+  onOpenPiece,
+  onOpenWord,
+}: {
+  state: LearnerState;
+  onBack: () => void;
+  onOpenPiece: (pieceId: string) => void;
+  onOpenWord: (vocabId: string) => void;
+}) {
+  const [filter, setFilter] = useState<Familiarity | 'all'>('all');
+  const wordEntries = useMemo(
+    () =>
+      Object.entries(state.words)
+        .filter(([id]) => VOCAB[id])
+        .sort((a, b) => b[1].lastSeenAt - a[1].lastSeenAt),
+    [state.words],
+  );
+  const counts = useMemo(() => {
+    const result: Record<Familiarity, number> = {
+      encountered: 0,
+      recognized: 0,
+      familiar: 0,
+      mastered: 0,
+    };
+    for (const [, progress] of wordEntries) result[progress.level] += 1;
+    return result;
+  }, [wordEntries]);
+  const totalSeconds = Object.values(state.pieces).reduce((sum, p) => sum + p.seconds, 0);
+  const recentPieces = PIECES.filter((p) => state.pieces[p.id]).sort(
+    (a, b) => (state.pieces[b.id]?.lastReadAt ?? 0) - (state.pieces[a.id]?.lastReadAt ?? 0),
+  );
+  const visibleWords =
+    filter === 'all' ? wordEntries : wordEntries.filter(([, p]) => p.level === filter);
+
+  return (
+    <main className="page words-page">
+      <header className="simple-header">
+        <button type="button" className="icon-button" onClick={onBack} aria-label="Back to library">
+          ←
+        </button>
+        <h1>Words &amp; progress</h1>
+      </header>
+
+      <section className="stat-row" aria-label="Reading summary">
+        <div className="stat">
+          <span className="stat-value">{formatMinutes(totalSeconds)}</span>
+          <span className="stat-label">reading time</span>
+        </div>
+        <div className="stat">
+          <span className="stat-value">{wordEntries.length}</span>
+          <span className="stat-label">words met</span>
+        </div>
+        <div className="stat">
+          <span className="stat-value">
+            {Object.values(state.pieces).filter((p) => p.completed).length}/{PIECES.length}
+          </span>
+          <span className="stat-label">pieces finished</span>
+        </div>
+      </section>
+
+      <section className="familiarity-summary" aria-label="Familiarity breakdown">
+        {FAMILIARITY_LEVELS.map(({ id, label }) => (
+          <button
+            key={id}
+            type="button"
+            className={`summary-chip fam-${id}${filter === id ? ' active' : ''}`}
+            onClick={() => setFilter(filter === id ? 'all' : id)}
+            aria-pressed={filter === id}
+          >
+            {label} · {counts[id]}
+          </button>
+        ))}
+      </section>
+
+      {recentPieces.length > 0 && (
+        <section className="words-section">
+          <h2>Recently read</h2>
+          {recentPieces.map((piece) => {
+            const progress = state.pieces[piece.id];
+            return (
+              <button
+                key={piece.id}
+                type="button"
+                className="recent-row"
+                onClick={() => onOpenPiece(piece.id)}
+              >
+                <span className="recent-title">{piece.title}</span>
+                <span className="recent-meta">
+                  {progress.completed
+                    ? 'Finished'
+                    : `${Math.round(progress.progress * 100)}% read`}{' '}
+                  · {formatMinutes(progress.seconds)}
+                </span>
+              </button>
+            );
+          })}
+        </section>
+      )}
+
+      <section className="words-section">
+        <h2>{filter === 'all' ? 'Words you have met' : `Words: ${filter}`}</h2>
+        {visibleWords.length === 0 ? (
+          <p className="empty-note">
+            No words here yet. Open a piece and tap any underlined word — it will be saved here
+            with the sentence you met it in.
+          </p>
+        ) : (
+          <div className="word-list">
+            {visibleWords.map(([vocabId, progress]) => {
+              const entry = VOCAB[vocabId];
+              const lastEncounter = progress.encounters[progress.encounters.length - 1];
+              return (
+                <button
+                  key={vocabId}
+                  type="button"
+                  className="word-row"
+                  onClick={() => onOpenWord(vocabId)}
+                >
+                  <span className="word-row-main">
+                    <span className="word-row-word">{entry.word}</span>
+                    <span className="word-row-reading">
+                      {entry.reading} · {entry.romaji}
+                    </span>
+                    <span className="word-row-meaning">{entry.meaning}</span>
+                    {lastEncounter && (
+                      <span className="word-row-context">“{lastEncounter.context}”</span>
+                    )}
+                  </span>
+                  <span className={`level-pill fam-${progress.level}`}>{progress.level}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    </main>
+  );
+}

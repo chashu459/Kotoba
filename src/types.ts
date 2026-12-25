@@ -1,0 +1,187 @@
+/**
+ * Kotoba data model.
+ *
+ * Content is manually annotated for the MVP, but the shapes below are the
+ * contract a real Japanese language pipeline would produce:
+ *   - tokenization / readings  <- Sudachi or MeCab (morphological analysis)
+ *   - dictionary entries       <- JMdict
+ *   - chunk boundaries         <- bunsetsu segmentation from the analyzer
+ * Swapping manual annotation for that pipeline means generating `Piece`
+ * objects from it; the UI and learner-progress model do not change.
+ */
+
+export type CategoryId =
+  | 'conversation'
+  | 'slice-of-life'
+  | 'mystery'
+  | 'travel-culture'
+  | 'articles';
+
+export interface Category {
+  id: CategoryId;
+  label: string;
+  labelJa: string;
+}
+
+/** One furigana segment: a base string and, for kanji, its reading. */
+export interface RubyPart {
+  base: string;
+  reading?: string;
+}
+
+/**
+ * A token as it appears in a sentence. Tokens concatenate (in order) to the
+ * full sentence text. A token may link to a vocabulary entry; particles and
+ * punctuation are plain tokens with no `vocabId`.
+ */
+export interface Token {
+  /** Surface form exactly as printed, e.g. "行った". */
+  surface: string;
+  /** Full hiragana reading of the surface form, e.g. "いった". */
+  reading?: string;
+  /** Romaji for this token, e.g. "itta". */
+  romaji?: string;
+  /** Furigana segments; omit for kana-only tokens. */
+  ruby?: RubyPart[];
+  /** Links to a `VocabEntry.id` when this token is tappable vocabulary. */
+  vocabId?: string;
+  /**
+   * What the word means *in this sentence*, when that differs from (or is
+   * narrower than) the dictionary meaning. A word is not assumed to mean the
+   * same thing in every context.
+   */
+  contextMeaning?: string;
+}
+
+export interface VocabExample {
+  jp: string;
+  en: string;
+}
+
+export interface VocabEntry {
+  id: string;
+  /** Dictionary headword as usually written, e.g. "行く". */
+  word: string;
+  reading: string;
+  romaji: string;
+  /** Core English meaning(s). */
+  meaning: string;
+  /** Dictionary form when the encountered form differs, e.g. 行った → 行く. */
+  dictionaryForm?: string;
+  partOfSpeech: string;
+  /** Short, learner-friendly note on how the word is actually used. */
+  usage: string;
+  examples?: VocabExample[];
+}
+
+/** A meaningful grammatical/semantic chunk (bunsetsu-like), never arbitrary. */
+export interface Chunk {
+  jp: string;
+  romaji: string;
+  meaning: string;
+}
+
+export interface GrammarNote {
+  pattern: string;
+  explanation: string;
+}
+
+export interface Sentence {
+  id: string;
+  /** Speaker name for conversations, e.g. "ゆい". */
+  speaker?: string;
+  tokens: Token[];
+  /** Full-sentence romaji. */
+  romaji: string;
+  /** Natural English translation. */
+  translation: string;
+  chunks: Chunk[];
+  grammar?: GrammarNote[];
+}
+
+export interface Piece {
+  id: string;
+  title: string;
+  titleRomaji: string;
+  description: string;
+  category: CategoryId;
+  /** Rough level label shown in the library, e.g. "N4-ish". */
+  level: string;
+  estimatedMinutes: number;
+  /** Series label for serialized stories, e.g. "連載 · 第1話". */
+  series?: string;
+  sentences: Sentence[];
+}
+
+/* ---------------- Learner progress (persisted in localStorage) ---------------- */
+
+/**
+ * Reading familiarity — how well the learner recognizes the word *while
+ * reading*. Deliberately not flashcard/SRS states; recall-and-use is a
+ * separate skill this MVP does not track.
+ */
+export type Familiarity = 'encountered' | 'recognized' | 'familiar' | 'mastered';
+
+export const FAMILIARITY_LEVELS: { id: Familiarity; label: string; hint: string }[] = [
+  { id: 'encountered', label: 'Encountered', hint: 'Seen it, still decoding' },
+  { id: 'recognized', label: 'Recognized', hint: 'I know this one when I see it' },
+  { id: 'familiar', label: 'Familiar', hint: 'Reads smoothly in context' },
+  { id: 'mastered', label: 'Mastered', hint: 'No help needed' },
+];
+
+export interface WordEncounter {
+  pieceId: string;
+  sentenceId: string;
+  /** The sentence text where the word was met, preserved as context. */
+  context: string;
+  at: number;
+}
+
+export interface WordProgress {
+  level: Familiarity;
+  encounters: WordEncounter[];
+  lastSeenAt: number;
+}
+
+export interface PieceProgress {
+  /** 0..1 furthest scroll progress through the piece. */
+  progress: number;
+  /** Scroll offset to restore when reopening. */
+  scrollY: number;
+  /** Index of the last sentence the learner interacted with / reached. */
+  lastSentenceIndex: number;
+  lastReadAt: number;
+  /** Approximate seconds spent reading this piece. */
+  seconds: number;
+  completed: boolean;
+}
+
+export type AssistanceLevel = 'independent' | 'light' | 'guided';
+
+export interface AssistanceSettings {
+  level: AssistanceLevel;
+  furigana: boolean;
+  romaji: boolean;
+  translation: boolean;
+  chunked: boolean;
+}
+
+export interface LearnerState {
+  version: 1;
+  assistance: AssistanceSettings;
+  /** Playback rate multiplier for TTS (1 = normal, 0.75 = slower). */
+  speechRate: number;
+  pieces: Record<string, PieceProgress>;
+  words: Record<string, WordProgress>;
+  /** Most recently opened piece, for "continue reading". */
+  lastPieceId?: string;
+}
+
+export const ASSISTANCE_PRESETS: Record<AssistanceLevel, Omit<AssistanceSettings, 'level'>> = {
+  // Japanese only; help is one tap away but nothing is shown automatically.
+  independent: { furigana: false, romaji: false, translation: false, chunked: false },
+  // Furigana on kanji; translation and chunks on demand.
+  light: { furigana: true, romaji: false, translation: false, chunked: false },
+  // Romaji + translation visible, chunks one toggle away.
+  guided: { furigana: true, romaji: true, translation: true, chunked: false },
+};
