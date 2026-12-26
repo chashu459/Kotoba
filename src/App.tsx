@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AssistanceLevel,
   Character,
+  Chunk,
   Familiarity,
   GrammarLevel,
   LearnerState,
@@ -164,7 +165,7 @@ function WordToken({
       className={`token token-word${level ? ` fam-${level}` : ''}`}
       role="button"
       tabIndex={0}
-      aria-label={`${token.surface} — tap for meaning`}
+      aria-label={`${token.surface} — word details`}
       {...tap}
     >
       <RubyToken token={token} furigana={furigana} />
@@ -585,7 +586,6 @@ function Reader({
     () => state.pieces[piece.id]?.progress ?? 0,
   );
   const [dockVisible, setDockVisible] = useState(true);
-  const [revealedChunks, setRevealedChunks] = useState<Set<string>>(new Set());
   const [revealedTranslations, setRevealedTranslations] = useState<Set<string>>(new Set());
   const [playingIndex, setPlayingIndex] = useState<number | null>(null);
   const [paused, setPaused] = useState(false);
@@ -840,27 +840,7 @@ function Reader({
             >
               {sentence.speaker && <p className="speaker">{sentence.speaker}</p>}
               {settings.chunked ? (
-                <div className="chunk-flow" aria-label="Chunked sentence">
-                  {sentence.chunks.map((chunk, ci) => {
-                    const key = `${sentence.id}:${ci}`;
-                    const revealed = revealedChunks.has(key);
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        className={`chunk${revealed ? ' revealed' : ''}`}
-                        onClick={() => toggleInSet(setRevealedChunks, key)}
-                        aria-expanded={revealed}
-                      >
-                        <span className="chunk-jp">{chunk.jp}</span>
-                        {settings.romaji && <span className="chunk-romaji">{chunk.romaji}</span>}
-                        <span className="chunk-meaning">
-                          {revealed ? chunk.meaning : 'tap for meaning'}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
+                <ChunkList chunks={sentence.chunks} showRomaji={settings.romaji} />
               ) : (
                 <SentenceText
                   sentence={sentence}
@@ -876,18 +856,15 @@ function Reader({
               {settings.romaji && !settings.chunked && (
                 <p className="sentence-romaji">{sentence.romaji}</p>
               )}
-              {showTranslation && <p className="sentence-translation">{sentence.translation}</p>}
+              {showTranslation && !settings.chunked && <p className="sentence-translation">{sentence.translation}</p>}
               <div className="sentence-actions">
-                <button
-                  type="button"
-                  className="sentence-action"
+                <ListenIconButton
+                  label="Listen to this sentence"
                   disabled={!audioAvailable}
-                  title={audioAvailable ? 'Listen to this sentence' : 'No Japanese voice available'}
+                  playing={playingIndex === index}
                   onClick={() => playSentence(sentence, index)}
-                >
-                  ▶ Listen
-                </button>
-                {!settings.translation && (
+                />
+                {!settings.translation && !settings.chunked && (
                   <button
                     type="button"
                     className="sentence-action"
@@ -1110,18 +1087,27 @@ function SheetShell({
   title,
   onClose,
   header,
+  headerActions,
   children,
 }: {
   title: string;
   onClose: () => void;
   /** Optional sticky header (e.g. the phrase in the sentence sheet). */
   header?: React.ReactNode;
+  /** Optional icon buttons shown in line with the close button. */
+  headerActions?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const closeButton = (
     <button type="button" className="sheet-close" onClick={onClose} aria-label="Close">
       ×
     </button>
+  );
+  const actions = (
+    <div className="sheet-header-actions">
+      {headerActions}
+      {closeButton}
+    </div>
   );
   return (
     <div className="sheet-backdrop" onClick={onClose}>
@@ -1135,18 +1121,80 @@ function SheetShell({
         {header ? (
           <div className="sheet-sticky-header">
             <div className="sheet-handle" aria-hidden="true" />
-            {closeButton}
+            {actions}
             {header}
           </div>
         ) : (
           <>
             <div className="sheet-handle" aria-hidden="true" />
-            {closeButton}
+            {actions}
           </>
         )}
         <div className="sheet-body">{children}</div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Interlinear chunk list: Japanese first, then romaji (when enabled) and the
+ * English meaning directly beneath — always visible, no tap-to-reveal.
+ * Shared by the reader's chunk mode and the sentence sheet.
+ */
+function ChunkList({ chunks, showRomaji }: { chunks: Chunk[]; showRomaji: boolean }) {
+  return (
+    <ol className="chunk-list" aria-label="Sentence in chunks">
+      {chunks.map((chunk, i) => (
+        <li key={i} className="chunk-item">
+          <span className="chunk-jp" lang="ja">{chunk.jp}</span>
+          <span className="chunk-meta">
+            {showRomaji && <span className="chunk-romaji">{chunk.romaji}</span>}
+            <span className="chunk-meaning">{chunk.meaning}</span>
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** Icon-only speaker button, sized and shaped like the sheet close button. */
+function ListenIconButton({
+  label,
+  disabled,
+  playing,
+  onClick,
+}: {
+  label: string;
+  disabled?: boolean;
+  playing?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={`sheet-icon-button listen-icon-button${playing ? ' playing' : ''}`}
+      disabled={disabled}
+      aria-label={label}
+      title={disabled ? 'No Japanese voice available on this device' : label}
+      onClick={onClick}
+    >
+      <svg
+        viewBox="0 0 24 24"
+        width="22"
+        height="22"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <path d="M11 5 6.5 9H3v6h3.5L11 19z" fill="currentColor" stroke="none" />
+        <path d="M14.5 9.5a3.5 3.5 0 0 1 0 5" />
+        <path d="M17 7a7 7 0 0 1 0 10" />
+      </svg>
+    </button>
   );
 }
 
@@ -1309,6 +1357,7 @@ function WordSheet({
   const entry = VOCAB[sheet.vocabId];
   const { voices } = useJapaneseVoices();
   const voiceReady = voices.length > 0;
+  const [playing, setPlaying] = useState(false);
   if (!entry) return null;
   const progress = state.words[entry.id];
   const dictionaryForm = entry.dictionaryForm ?? entry.word;
@@ -1319,6 +1368,21 @@ function WordSheet({
     <SheetShell
       title={entry.word}
       onClose={onClose}
+      headerActions={
+        <ListenIconButton
+          label="Listen"
+          disabled={!ttsSupported() || !voiceReady}
+          playing={playing}
+          onClick={() =>
+            speak(entry.word, {
+              rate: state.speechRate,
+              voiceURI: state.speechVoiceURI,
+              onStart: () => setPlaying(true),
+              onEnd: () => setPlaying(false),
+            })
+          }
+        />
+      }
       header={
         <div className="word-header">
           <div className="word-header-main">
@@ -1331,17 +1395,6 @@ function WordSheet({
               <span className="word-meaning">{entry.meaning}</span>
             </p>
           </div>
-          <button
-            type="button"
-            className="listen-button"
-            disabled={!ttsSupported() || !voiceReady}
-            title={
-              voiceReady ? 'Listen' : 'No Japanese voice available on this device'
-            }
-            onClick={() => speak(entry.word, { rate: state.speechRate, voiceURI: state.speechVoiceURI })}
-          >
-            ▶ Listen
-          </button>
         </div>
       }
     >
@@ -1477,6 +1530,7 @@ function SentenceSheet({
   const audioSource = audioSourceOf(state);
   const voiceReady = audioSource === 'voicevox' || voices.length > 0;
   const sheetController = useRef<PlaybackController | null>(null);
+  const [playing, setPlaying] = useState(false);
   useEffect(() => () => sheetController.current?.stop(), []);
   const vocabTokens = sentence.tokens.filter((t) => t.vocabId);
 
@@ -1484,6 +1538,26 @@ function SentenceSheet({
     <SheetShell
       title="Sentence explanation"
       onClose={onClose}
+      headerActions={
+        <ListenIconButton
+          label="Listen to this sentence"
+          disabled={!voiceReady}
+          playing={playing}
+          onClick={() => {
+            sheetController.current?.stop();
+            stopSpeaking();
+            setPlaying(true);
+            sheetController.current = playSentenceAudio(sentence, {
+              source: audioSource,
+              voicevoxSelection: voicevoxSelectionOf(state),
+              castVoices: castVoicesOf(state),
+              rate: state.speechRate,
+              deviceVoiceURI: state.speechVoiceURI,
+              onEnd: () => setPlaying(false),
+            });
+          }}
+        />
+      }
       header={
         <>
           <p className="sheet-eyebrow">Sentence {sheet.index + 1} · {piece.title}</p>
@@ -1499,38 +1573,10 @@ function SentenceSheet({
     >
       <p className="sentence-romaji">{sentence.romaji}</p>
       <p className="sheet-translation">{sentence.translation}</p>
-      <button
-        type="button"
-        className="listen-button"
-        disabled={!voiceReady}
-        title={voiceReady ? 'Listen' : 'No Japanese voice available on this device'}
-        onClick={() => {
-          sheetController.current?.stop();
-          stopSpeaking();
-          sheetController.current = playSentenceAudio(sentence, {
-            source: audioSource,
-            voicevoxSelection: voicevoxSelectionOf(state),
-            castVoices: castVoicesOf(state),
-            rate: state.speechRate,
-            deviceVoiceURI: state.speechVoiceURI,
-            onEnd: () => {},
-          });
-        }}
-      >
-        ▶ Listen to this sentence
-      </button>
 
       <div className="sheet-section">
         <h3>Chunk by chunk</h3>
-        <div className="chunk-table">
-          {sentence.chunks.map((chunk, i) => (
-            <div key={i} className="chunk-row">
-              <span className="chunk-row-jp">{chunk.jp}</span>
-              <span className="chunk-row-romaji">{chunk.romaji}</span>
-              <span className="chunk-row-meaning">{chunk.meaning}</span>
-            </div>
-          ))}
-        </div>
+        <ChunkList chunks={sentence.chunks} showRomaji />
       </div>
 
       {vocabTokens.length > 0 && (

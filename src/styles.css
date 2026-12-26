@@ -501,8 +501,9 @@ button:disabled {
 .sentence-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
-  margin-top: 4px;
+  margin-top: 6px;
 }
 
 .sentence-action {
@@ -520,53 +521,58 @@ button:disabled {
   opacity: 0.6;
 }
 
-/* Chunked reading */
-.chunk-flow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+/* Chunked reading: one quiet interlinear list. Japanese carries the line;
+   romaji + English sit directly beneath it, always visible. */
+.chunk-list {
+  list-style: none;
+  margin: 6px 0 2px;
   padding: 4px 0;
-}
-
-.chunk {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  min-height: 56px;
-  max-width: 100%;
-  padding: 10px 14px;
-  border-radius: 14px;
   border: 1px solid var(--line);
+  border-radius: var(--radius);
   background: var(--paper-raised);
-  text-align: left;
+  overflow: hidden;
 }
 
-.chunk.revealed {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+.chunk-item {
+  display: grid;
+  gap: 1px;
+  padding: 10px 16px 11px 18px;
+  border-left: 3px solid var(--accent-soft);
+}
+
+.chunk-item + .chunk-item {
+  border-top: 1px solid color-mix(in srgb, var(--line) 65%, transparent);
+}
+
+.chunk-item:nth-child(even) {
+  background: color-mix(in srgb, var(--paper) 72%, transparent);
+  border-left-color: var(--warm-soft);
 }
 
 .chunk-jp {
   font-family: var(--serif-ja);
-  font-size: 1.25rem;
-  line-height: 1.5;
+  font-size: 1.32rem;
+  line-height: 1.55;
   overflow-wrap: anywhere;
 }
 
+.chunk-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 10px;
+  row-gap: 0;
+  line-height: 1.5;
+}
+
 .chunk-romaji {
-  font-size: 0.82rem;
+  font-size: 0.85rem;
   color: var(--ink-faint);
 }
 
 .chunk-meaning {
-  font-size: 0.9rem;
+  font-size: 0.95rem;
   color: var(--ink-soft);
-}
-
-.chunk.revealed .chunk-meaning {
-  color: var(--ink);
-  font-weight: 600;
 }
 
 .reading-end {
@@ -732,16 +738,43 @@ button:disabled {
   margin: 2px auto 14px;
 }
 
-.sheet-close {
+/* Header icon buttons (listen + close) sit in one row, top-right. */
+.sheet-header-actions {
   position: absolute;
   top: 8px;
   right: 10px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sheet-close,
+.sheet-icon-button {
+  flex: 0 0 auto;
   width: 44px;
   height: 44px;
   border-radius: 999px;
-  font-size: 1.5rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   color: var(--ink-soft);
   background: var(--paper);
+}
+
+.sheet-close {
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.listen-icon-button {
+  color: var(--warm);
+  background: var(--warm-soft);
+}
+
+.listen-icon-button.playing {
+  color: #ffffff;
+  background: var(--warm);
 }
 
 .sheet-eyebrow {
@@ -766,13 +799,11 @@ button:disabled {
   box-shadow: 0 6px 14px rgba(38, 34, 28, 0.06);
 }
 
-.sheet-sticky-header .sheet-close {
-  top: 8px;
-  right: 10px;
-}
-
 .sheet-sticky-header .sheet-eyebrow {
-  padding-right: 48px;
+  padding-right: 104px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .word-highlight {
@@ -819,13 +850,12 @@ button:disabled {
 }
 
 /* Compact sticky word header: word line, then reading + meaning line.
-   Right padding leaves room for the close button in the sticky header. */
+   Right padding leaves room for the listen + close buttons. */
 .word-header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding-right: 52px;
 }
 
 .word-header-main {
@@ -833,6 +863,7 @@ button:disabled {
 }
 
 .word-surface {
+  padding-right: 104px;
   font-family: var(--serif-ja);
   font-size: 1.8rem;
   line-height: 1.25;
@@ -853,17 +884,6 @@ button:disabled {
 
 .word-header-sep {
   color: var(--ink-faint);
-}
-
-.listen-button {
-  flex: 0 0 auto;
-  min-height: 44px;
-  padding: 10px 16px;
-  border-radius: 999px;
-  background: var(--warm-soft);
-  color: var(--warm);
-  font-weight: 600;
-  margin-top: 6px;
 }
 
 .word-meaning {
@@ -986,7 +1006,7 @@ button:disabled {
   font-size: 1.5rem;
   line-height: 2;
   margin: 0;
-  padding-right: 36px;
+  padding-right: 92px;
 }
 
 .sheet-sentence ruby rt {
@@ -997,39 +1017,6 @@ button:disabled {
 .sheet-translation {
   font-size: 1.08rem;
   margin: 10px 0 6px;
-}
-
-.chunk-table {
-  display: grid;
-  gap: 0;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  overflow: hidden;
-}
-
-.chunk-row {
-  display: grid;
-  gap: 1px;
-  padding: 12px 14px;
-  background: var(--paper);
-}
-
-.chunk-row:nth-child(even) {
-  background: var(--paper-raised);
-}
-
-.chunk-row-jp {
-  font-family: var(--serif-ja);
-  font-size: 1.15rem;
-}
-
-.chunk-row-romaji {
-  font-size: 0.85rem;
-  color: var(--ink-faint);
-}
-
-.chunk-row-meaning {
-  color: var(--ink-soft);
 }
 
 .vocab-chips {
@@ -1274,11 +1261,6 @@ button:disabled {
     grid-template-columns: repeat(4, 1fr);
   }
 
-  .chunk-row {
-    grid-template-columns: minmax(10em, 1.2fr) minmax(8em, 1fr) 1.4fr;
-    align-items: baseline;
-    gap: 14px;
-  }
 
   .vocab-chips {
     grid-template-columns: 1fr 1fr;

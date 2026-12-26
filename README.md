@@ -24,19 +24,20 @@ anywhere.
 
 ## What's inside
 
-**Library** — five original, manually annotated pieces across the categories
+**Library** — six original, manually annotated pieces across the categories
 (everyday conversations, slice of life, mystery & suspense, travel & culture,
 interesting articles):
 
 | Piece | Category | Notes |
 |---|---|---|
+| クリスマスの次の日 | Slice of life | Yui and Ren, leftover cake, and the year-end deep clean |
 | 十二月二十五日の朝 | Slice of life | A quiet Christmas morning; snow, a friend's message, Christmas in Japan |
 | 週末、映画でもどう？ | Everyday conversation | Friends making weekend plans; casual speech patterns |
 | 午前二時のコンビニ (第1話) | Mystery, serialized | Night-shift clerk Aoi and the 2 a.m. regular — chapter one of a recurring story |
 | なぜ、人は忘れるのか | Article (psychology) | Why forgetting is a feature; retrieval practice, applied to vocabulary |
 | 路地の奥の喫茶店 | Travel / slice of life | A Kyoto alley café and unplanned time |
 
-71 sentences, 210 vocabulary entries, vocabulary deliberately recurring across
+83 sentences, 224 vocabulary entries, vocabulary deliberately recurring across
 pieces （見る, 一緒, 話, 予定, 静か, 少しずつ…) so words are met again in new
 contexts.
 
@@ -194,7 +195,8 @@ Stack: TypeScript + React + Vite. No backend, no auth, no external APIs.
 ### Audio generation
 
 Sentence audio lives in `public/audio/<voiceId>/<sentenceId>.mp3`
-(71 sentences × 8 voices, mono 96 kbps, silence-trimmed with an 80 ms
+(83 sentences × 8 voices when complete — the newest piece falls back to
+device voice until its audio is generated; mono 96 kbps, silence-trimmed with an 80 ms
 fade-out and 200 ms trailing pad so endings don't stop suddenly,
 generated at VOICEVOX speedScale 0.92 with intonationScale 0.8 /
 pitchScale -0.02 for a gentler delivery; the app's 0.85× setting plays
@@ -269,7 +271,7 @@ with meanings, and optional grammar notes.
 ## Limitations (honest ones)
 
 - **Annotation is manual.** Furigana, segmentation, dictionary forms, and
-  chunk boundaries for the five pieces were authored by hand, not produced by
+  chunk boundaries for the six pieces were authored by hand, not produced by
   a morphological analyzer. That keeps the MVP reliable without an LLM, but
   new content is slow to add. The data model is deliberately shaped like the
   output of Sudachi/MeCab (tokenization, readings, bunsetsu chunks) + JMdict
