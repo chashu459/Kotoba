@@ -270,6 +270,13 @@ add it to `PIECES` (library order, newest first). Sentence ids must be
 unique across all pieces — they name the audio files. Pushing triggers
 the audio workflow above, which generates and commits the recordings.
 
+### Commit messages
+
+Bracket-tag conventional commits: `[story]` new/edited pieces,
+`[feat]` / `[fix]` / `[ui]` app changes, `[audio]` voices, manifest,
+and generation, `[docs]` / `[refactor]` / `[chore]` the rest.
+Example: `[story] Add クリスマスの次の日`.
+
 ### Characters and cast
 
 Characters live in a registry (`src/data/characters.ts`): a stable id
