@@ -64,8 +64,15 @@ contexts.
   pause/stop, 0.7×/0.85×/1× speed. Two sources, toggled in the 声 voice
   sheet and persisted:
   - **VOICEVOX (default)** — pre-generated recordings of every sentence in
-    four voices, so audio is identical on every device and needs no OS
-    voice download. **Cast mode** (the default selection) gives each
+    eight voices, so audio is identical on every device and needs no OS
+    voice download. 四国めたん is the **designated narrator voice**
+    (labeled "Narrator voice" in the selector): calm and observant, she
+    reads narration and articles by default, distinct from the character
+    voices — though she can still be cast for a character. The other
+    voices: ずんだもん (bright), 東北ずん子 (warm), 玄野武宏 (reserved
+    male), 雀松朱司 (adult male), 雨晴はう (soft), 波音リツ (strong/cool),
+    九州そら (gentle/warm) — each with a personality/vibe label in
+    the selector to help match voice to character. **Cast mode** (the default selection) gives each
     character a consistent distinct voice so dialogue sounds like a
     conversation, while narration/articles stay in one calm voice:
 
@@ -90,8 +97,12 @@ contexts.
     back to the device voice and the passage continues.
   - **Device voices** — browser `speechSynthesis`; the picker lists every
     Japanese voice the browser exposes with tap-to-preview, and with no
-    saved choice the app auto-prefers Enhanced/Siri/neural voices over the
-    compact OS default. Word-sheet playback always uses the device voice
+    saved choice the app auto-prefers Enhanced/Premium/neural voices over the
+    compact OS default. On iOS, download Kyoko Enhanced or Otoya Enhanced
+    (Settings → Accessibility → Spoken Content → Voices → Japanese): Siri
+    voices are not exposed to web apps and won't appear in the picker. The
+    Device voices section has an expandable diagnostic listing the raw
+    Japanese voices the browser exposes (name/lang/voiceURI). Word-sheet playback always uses the device voice
     (single words are not pre-generated).
 - Taps are distinguished from scrolls (small movement, short duration), touch
   targets are ≥44px, and the control dock hides while scrolling down so it
@@ -127,9 +138,14 @@ Stack: TypeScript + React + Vite. No backend, no auth, no external APIs.
 ### Audio generation
 
 Sentence audio lives in `public/audio/<voiceId>/<sentenceId>.mp3`
-(284 files: 71 sentences × 4 voices, mono 48 kbps, silence-trimmed,
-generated at VOICEVOX speedScale 0.92; the app's 0.85× setting plays them
-at as-generated pace). To regenerate after editing content, start a local
+(71 sentences × 8 voices, mono 96 kbps, silence-trimmed with an 80 ms
+fade-out and 200 ms trailing pad so endings don't stop suddenly,
+generated at VOICEVOX speedScale 0.92 with intonationScale 0.8 /
+pitchScale -0.02 for a gentler delivery; the app's 0.85× setting plays
+them at as-generated pace). Per-voice overrides in
+`src/data/voicevoxVoices.ts`: 九州そら speedScale 1.35 (she speaks ~60%
+slower than the cast), 波音リツ intonationScale 0.65 (extra-gentle,
+taming her vibrato/static edge). To regenerate after editing content, start a local
 [VOICEVOX ENGINE](https://voicevox.hiroshiba.jp/) and run:
 
 ```bash
@@ -143,9 +159,13 @@ which is how the app knows which recordings exist without probing.
 
 Voice credits (also in the app's voice sheet):
 VOICEVOX:四国めたん · VOICEVOX:ずんだもん · VOICEVOX:東北ずん子 ·
-VOICEVOX:玄野武宏(CV:ガロ). 春日部つむぎ was sampled but excluded: her
-terms prohibit secondary redistribution of generated audio, which
-committing MP3s to a public repo would be; 東北ずん子 takes her cast slot.
+VOICEVOX:玄野武宏(CV:ガロ) · VOICEVOX:雀松朱司 · VOICEVOX:雨晴はう ·
+VOICEVOX:波音リツ · VOICEVOX:九州そら. All eight are credit-only
+under the official VOICEVOX VVM terms. 春日部つむぎ was sampled but
+excluded: her terms prohibit secondary redistribution of generated
+audio, which committing MP3s to a public repo would be; 東北ずん子 takes
+her cast slot. 青山龍星 / もち子さん / 後鬼 were passed over for
+prior-confirmation clauses.
 
 ### Characters and cast
 
@@ -163,6 +183,23 @@ add a registry entry, include the id in the piece's `cast`, tag their
 lines. Existing pieces never need to change, and a character can be in a
 story's cast before they speak. If a piece omits `cast`, it's derived from
 its sentences' speakers.
+
+Each character also has a **personality** — traits plus a one-line
+summary — chosen to fit their default voice, shown in the cast settings
+so choosing a voice feels like casting. Treat it as a writing guide:
+recurring characters should stay in character in future pieces, and new
+characters should get a personality that matches the voice they'll speak
+with. (Existing dialogue is not rewritten to fit; personalities describe
+who these characters are going forward.)
+
+| Character | Traits | Personality |
+|---|---|---|
+| 語り手 (narrator) | calm, observant, dry warmth | A quiet observer who notices small details and lets scenes breathe. |
+| ゆい | bright, energetic, spontaneous | The friend who makes the plans: upbeat, quick to suggest something fun. |
+| れん | easygoing, dry, unhurried | Goes along with Yui's energy, answers in fewer words, lands the quiet joke. |
+| 葵 | composed, observant, night owl | Watchful on the night shift; notices patterns in people before saying anything. |
+| 男 | reserved, quiet, routine-bound | Same time, same pudding, few words — what he doesn't say carries the weight. |
+| 店主 | warm, unhurried, welcoming | Remembers your order and makes a small room feel like yours. |
 
 ### Data model
 
@@ -186,7 +223,8 @@ with meanings, and optional grammar notes.
   exist for every sentence in four voices; word-sheet playback and any
   sentence missing a recording fall back to device `speechSynthesis`, whose
   quality varies by OS/browser (the stock compact voice is noticeably
-  robotic — an Enhanced/Siri download is the biggest upgrade there). New
+  robotic — an Enhanced Kyoko/Otoya download is the biggest upgrade there;
+  Siri voices aren't exposed to web apps). New
   content needs a `npm run generate-audio` run before its lines have
   recordings; until then they play in the device voice.
 - **Progress is per-browser.** `localStorage` means no sync across devices,

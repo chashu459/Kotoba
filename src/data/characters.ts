@@ -9,6 +9,12 @@
  * and the learner's configured voice for them, which is stored per
  * character id, not per piece.
  *
+ * Each character also carries a personality (traits + one line) that fits
+ * their default voice. It is a casting/writing guide: recurring characters
+ * should stay in character in future pieces, and it helps the learner pick
+ * a voice that suits who the character is. It does not rewrite existing
+ * stories — dialogue stays as written until reviewed.
+ *
  * Only characters who already exist in the current pieces are registered
  * here. Adding a character later is: add an entry below, include the id in
  * the new piece's `cast`, and tag that character's lines with their
@@ -27,6 +33,8 @@ export const CHARACTERS: Character[] = [
     name: '語り手',
     nameRomaji: 'Narration',
     description: 'Narration and articles — lines with no speaker',
+    traits: ['calm', 'observant', 'dry warmth'],
+    personality: 'A quiet observer who notices small details and lets scenes breathe — never in a hurry, never over-explaining.',
     defaultVoiceId: 'metan',
   },
   {
@@ -34,6 +42,8 @@ export const CHARACTERS: Character[] = [
     name: 'ゆい',
     nameRomaji: 'Yui',
     description: 'Friend making weekend plans in 週末、映画でもどう？',
+    traits: ['bright', 'energetic', 'spontaneous'],
+    personality: 'The friend who makes the plans: upbeat, quick to suggest something fun, and hard to say no to.',
     defaultVoiceId: 'zundamon',
     speakerLabels: ['ゆい'],
   },
@@ -42,6 +52,8 @@ export const CHARACTERS: Character[] = [
     name: 'れん',
     nameRomaji: 'Ren',
     description: 'Yui’s friend in 週末、映画でもどう？',
+    traits: ['easygoing', 'dry', 'unhurried'],
+    personality: 'Easygoing and a little dry — goes along with Yui’s energy, answers in fewer words, lands the quiet joke.',
     defaultVoiceId: 'kurono',
     speakerLabels: ['れん'],
   },
@@ -50,6 +62,8 @@ export const CHARACTERS: Character[] = [
     name: '葵',
     nameRomaji: 'Aoi',
     description: 'Night-shift clerk in 午前二時のコンビニ',
+    traits: ['composed', 'observant', 'night owl'],
+    personality: 'Composed and watchful on the night shift; she notices patterns in people long before she says anything about them.',
     defaultVoiceId: 'zunko',
     speakerLabels: ['葵'],
   },
@@ -58,6 +72,8 @@ export const CHARACTERS: Character[] = [
     name: '男',
     nameRomaji: 'The man',
     description: 'The 2 a.m. regular in 午前二時のコンビニ',
+    traits: ['reserved', 'quiet', 'routine-bound'],
+    personality: 'Reserved and routine-bound: same time, same pudding, few words — what he doesn’t say carries the weight.',
     defaultVoiceId: 'kurono',
     speakerLabels: ['男'],
   },
@@ -66,6 +82,8 @@ export const CHARACTERS: Character[] = [
     name: '店主',
     nameRomaji: 'Café owner',
     description: 'Owner of the café in 路地の奥の喫茶店',
+    traits: ['warm', 'unhurried', 'welcoming'],
+    personality: 'Warm and unhurried, the kind of owner who remembers your order and makes a small room feel like yours.',
     defaultVoiceId: 'zunko',
     speakerLabels: ['店主'],
   },

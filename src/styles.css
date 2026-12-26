@@ -1479,3 +1479,59 @@ button:disabled {
   width: 48px;
   min-height: 48px;
 }
+
+.cast-traits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+}
+
+.cast-trait {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--warm);
+  background: var(--warm-soft);
+  border-radius: 999px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+.cast-personality {
+  margin: 2px 4px 8px;
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+}
+
+.narrator-badge {
+  align-self: flex-start;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 999px;
+  padding: 2px 8px;
+  margin-top: 3px;
+}
+
+.voice-diagnostic {
+  color: var(--ink-faint);
+  font-size: 0.82rem;
+  margin: 12px 0 0;
+  overflow-wrap: anywhere;
+}
+.voice-diagnostic summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+.voice-diagnostic ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+.voice-diagnostic code {
+  font-size: 0.78rem;
+}

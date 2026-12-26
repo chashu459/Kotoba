@@ -118,6 +118,10 @@ export interface Character {
   nameRomaji?: string;
   /** Short role description shown in the cast settings. */
   description: string;
+  /** Personality traits, e.g. ["bright", "spontaneous"] — fits the default voice. */
+  traits: string[];
+  /** One-line personality summary; a writing/casting guide for future pieces. */
+  personality: string;
   /** VOICEVOX voice id used in Cast mode unless the learner changes it. */
   defaultVoiceId: string;
   /** Printed `Sentence.speaker` labels that resolve to this character. */

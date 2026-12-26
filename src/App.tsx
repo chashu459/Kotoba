@@ -1314,9 +1314,35 @@ function VoiceDownloadGuidance() {
   return (
     <p className="voice-guidance">
       Better voices are a free OS download — iPhone/iPad: Settings → Accessibility →
-      Spoken Content → Voices → Japanese (pick Enhanced or Siri); Mac: System Settings →
-      Accessibility → Spoken Content → Manage Voices. They appear here automatically.
+      Spoken Content → Voices → Japanese, and download Kyoko Enhanced or Otoya
+      Enhanced (the non-Siri Enhanced/Premium voices); Mac: System Settings →
+      Accessibility → Spoken Content → Manage Voices. Note: Siri voices are not
+      exposed to web apps, so they won't appear here even after downloading —
+      Enhanced/Premium Kyoko or Otoya are the ones browsers can use.
     </p>
+  );
+}
+
+/** Raw browser-exposed Japanese voices, for debugging missing downloads. */
+function DeviceVoiceDiagnostic({ voices }: { voices: SpeechSynthesisVoice[] }) {
+  return (
+    <details className="voice-diagnostic">
+      <summary>
+        Browser exposes {voices.length} Japanese voice{voices.length === 1 ? '' : 's'} (details)
+      </summary>
+      {voices.length === 0 ? (
+        <p>None — getVoices() returned no ja-* voices.</p>
+      ) : (
+        <ul>
+          {voices.map((voice) => (
+            <li key={voice.voiceURI}>
+              {voice.name} · {voice.lang} · {voice.localService ? 'local' : 'remote'} ·{' '}
+              <code>{voice.voiceURI}</code>
+            </li>
+          ))}
+        </ul>
+      )}
+    </details>
   );
 }
 
@@ -1541,6 +1567,11 @@ function VoiceSheet({
                             )}
                           </span>
                           <span className="voice-meta">{character.description}</span>
+                          <span className="cast-traits">
+                            {character.traits.map((trait) => (
+                              <span key={trait} className="cast-trait">{trait}</span>
+                            ))}
+                          </span>
                         </span>
                         <span className="cast-character-voice">
                           {voiceName(currentVoiceId)}
@@ -1556,6 +1587,7 @@ function VoiceSheet({
                           role="radiogroup"
                           aria-label={`Voice for ${character.name}`}
                         >
+                          <p className="cast-personality">{character.personality}</p>
                           {VOICEVOX_VOICES.map((voice) => {
                             const isCurrent = voice.id === currentVoiceId;
                             const previewKey = `cast:${character.id}:${voice.id}`;
@@ -1580,9 +1612,12 @@ function VoiceSheet({
                                     )}
                                   </span>
                                   <span className="voice-meta">
-                                    {voice.description}
+                                    {voice.vibe}
                                     {voice.id === character.defaultVoiceId && ' · Default'}
                                   </span>
+                                  {voice.isNarrator && (
+                                    <span className="narrator-badge">Narrator voice</span>
+                                  )}
                                 </button>
                                 <button
                                   type="button"
@@ -1632,7 +1667,10 @@ function VoiceSheet({
                       {voice.name}
                       {isSelected && <span className="voice-check" aria-hidden="true"> ✓</span>}
                     </span>
-                    <span className="voice-meta">{voice.description}</span>
+                    <span className="voice-meta">{voice.vibe}</span>
+                    {voice.isNarrator && (
+                      <span className="narrator-badge">Narrator voice</span>
+                    )}
                   </button>
                   <button
                     type="button"
@@ -1672,6 +1710,7 @@ function VoiceSheet({
                 without one.
               </p>
               <VoiceDownloadGuidance />
+              <DeviceVoiceDiagnostic voices={voices} />
             </>
           )}
 
@@ -1680,7 +1719,7 @@ function VoiceSheet({
               <p className="voice-hint">
                 Tap ▶ to hear 「{VOICE_PREVIEW_TEXT}」, tap a voice to use it for listening.
                 {voices.length === 1 &&
-                  ' This device exposes only one Japanese voice — a downloaded Enhanced/Siri voice usually sounds much better.'}
+                  ' This browser exposes only one Japanese voice — a downloaded Enhanced Kyoko/Otoya voice usually sounds much better (Siri voices don’t appear in web apps).'}
               </p>
               <div className="voice-list" role="radiogroup" aria-label="Japanese voices">
                 {voices.map((voice) => {
@@ -1730,6 +1769,7 @@ function VoiceSheet({
                 </button>
               )}
               <VoiceDownloadGuidance />
+              <DeviceVoiceDiagnostic voices={voices} />
             </>
           )}
         </>
