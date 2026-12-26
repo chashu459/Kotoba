@@ -88,8 +88,14 @@ export interface GrammarNote {
 
 export interface Sentence {
   id: string;
-  /** Speaker name for conversations, e.g. "ゆい". */
+  /** Speaker name as printed for conversations, e.g. "ゆい". */
   speaker?: string;
+  /**
+   * Character registry id (src/data/characters.ts) for who speaks this
+   * line. Optional: when omitted, `speaker` is resolved through the
+   * registry, and lines with no speaker are narration.
+   */
+  characterId?: string;
   tokens: Token[];
   /** Full-sentence romaji. */
   romaji: string;
@@ -97,6 +103,25 @@ export interface Sentence {
   translation: string;
   chunks: Chunk[];
   grammar?: GrammarNote[];
+}
+
+/**
+ * A character who can speak in pieces. Characters are recurring: the same
+ * `id` reused in a later piece is the same person, and the learner's
+ * configured Cast voice follows the id across stories.
+ */
+export interface Character {
+  /** Stable id, e.g. "aoi". Never reuse an id for a different person. */
+  id: string;
+  /** Display name as printed, e.g. "葵" (or "語り手" for narration). */
+  name: string;
+  nameRomaji?: string;
+  /** Short role description shown in the cast settings. */
+  description: string;
+  /** VOICEVOX voice id used in Cast mode unless the learner changes it. */
+  defaultVoiceId: string;
+  /** Printed `Sentence.speaker` labels that resolve to this character. */
+  speakerLabels?: string[];
 }
 
 export interface Piece {
@@ -110,6 +135,13 @@ export interface Piece {
   estimatedMinutes: number;
   /** Series label for serialized stories, e.g. "連載 · 第1話". */
   series?: string;
+  /**
+   * This story's cast: character ids from the registry, in display order
+   * (include "narrator" when the piece has narration). Declaring the cast
+   * lets a recurring character belong to a story before they speak. When
+   * omitted, the cast is derived from the sentences' speakers.
+   */
+  cast?: string[];
   sentences: Sentence[];
 }
 
@@ -189,6 +221,12 @@ export interface LearnerState {
    * calm narration voice) or a single voice id from VOICEVOX_VOICES.
    */
   voicevoxSelection?: string;
+  /**
+   * Learner-configured Cast voices: character id -> VOICEVOX voice id.
+   * Stored per character (not per piece), so a recurring character keeps
+   * their voice in every story. Missing entry = the character's default.
+   */
+  castVoices?: Record<string, string>;
   pieces: Record<string, PieceProgress>;
   words: Record<string, WordProgress>;
   /** Most recently opened piece, for "continue reading". */

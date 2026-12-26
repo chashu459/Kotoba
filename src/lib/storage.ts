@@ -9,6 +9,7 @@ export const defaultState: LearnerState = {
   speechRate: 0.85,
   audioSource: 'voicevox',
   voicevoxSelection: 'cast',
+  castVoices: {},
   pieces: {},
   words: {},
 };
@@ -25,6 +26,7 @@ export function loadState(): LearnerState {
       assistance: { ...defaultState.assistance, ...(parsed.assistance ?? {}) },
       pieces: parsed.pieces ?? {},
       words: parsed.words ?? {},
+      castVoices: parsed.castVoices ?? {},
     };
   } catch {
     return defaultState;

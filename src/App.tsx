@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AssistanceLevel,
+  Character,
   Familiarity,
   LearnerState,
   Piece,
@@ -29,17 +30,23 @@ import {
   type PlaybackController,
 } from './lib/audio';
 import {
-  CAST,
   CAST_PREVIEW_SENTENCE_IDS,
-  NARRATION_VOICE_ID,
   VOICEVOX_PREVIEW_SENTENCE_ID,
   VOICEVOX_VOICES,
 } from './data/voicevoxVoices';
+import {
+  CHARACTERS,
+  castForPiece,
+  characterForSentence,
+  voiceIdForCharacter,
+  type CastVoiceOverrides,
+} from './data/characters';
 
 const audioSourceOf = (state: LearnerState): AudioSource =>
   state.audioSource ?? DEFAULT_AUDIO_SOURCE;
 const voicevoxSelectionOf = (state: LearnerState): string =>
   state.voicevoxSelection ?? DEFAULT_VOICEVOX_SELECTION;
+const castVoicesOf = (state: LearnerState): CastVoiceOverrides => state.castVoices ?? {};
 
 /** Japanese voices on this device, best first; updates as voices load. */
 function useJapaneseVoices(): { voices: SpeechSynthesisVoice[]; loaded: boolean } {
@@ -309,6 +316,25 @@ export default function App() {
     [update],
   );
 
+  // Per-character Cast voice; stored by character id so a recurring
+  // character keeps their voice in every story. Choosing the character's
+  // default voice clears the override.
+  const setCastVoice = useCallback(
+    (character: Character, voiceId: string) => {
+      update((prev) => {
+        const castVoices = { ...(prev.castVoices ?? {}) };
+        if (voiceId === character.defaultVoiceId) delete castVoices[character.id];
+        else castVoices[character.id] = voiceId;
+        return { ...prev, castVoices, audioSource: 'voicevox', voicevoxSelection: 'cast' };
+      });
+    },
+    [update],
+  );
+
+  const resetCastVoices = useCallback(() => {
+    update((prev) => ({ ...prev, castVoices: {} }));
+  }, [update]);
+
   const currentPiece =
     view.kind === 'reader' ? PIECES.find((p) => p.id === view.pieceId) : undefined;
 
@@ -360,6 +386,7 @@ export default function App() {
       {sheet?.type === 'voice' && (
         <VoiceSheet
           state={state}
+          piece={currentPiece}
           onClose={() => {
             stopSpeaking();
             setSheet(null);
@@ -367,6 +394,8 @@ export default function App() {
           onSelectVoice={setSpeechVoice}
           onSelectAudioSource={setAudioSource}
           onSelectVoicevox={setVoicevoxSelection}
+          onSetCastVoice={setCastVoice}
+          onResetCastVoices={resetCastVoices}
         />
       )}
     </div>
@@ -553,6 +582,11 @@ function Reader({
 
   const audioSource = audioSourceOf(state);
   const voicevoxSelection = voicevoxSelectionOf(state);
+  const castVoices = castVoicesOf(state);
+  // Read through a ref inside playback queues so changing a character's
+  // voice takes effect on the next line, even mid-passage.
+  const castVoicesRef = useRef(castVoices);
+  castVoicesRef.current = castVoices;
   // VOICEVOX files need no device voice; device source does.
   const audioAvailable = audioSource === 'voicevox' || (ttsSupported() && voices.length > 0);
 
@@ -655,6 +689,7 @@ function Reader({
         controllerRef.current = playSentenceAudio(piece.sentences[i], {
           source: audioSource,
           voicevoxSelection,
+          castVoices: castVoicesRef.current,
           rate: state.speechRate,
           deviceVoiceURI: state.speechVoiceURI,
           onEnd: () => speakAt(i + 1),
@@ -662,7 +697,7 @@ function Reader({
         // Preload the next line while this one plays, so dialogue flows
         // line to line without a fetch gap between speakers.
         const next = piece.sentences[i + 1];
-        if (next) preloadSentenceAudio(next, audioSource, voicevoxSelection);
+        if (next) preloadSentenceAudio(next, audioSource, voicevoxSelection, castVoicesRef.current);
       };
       speakAt(index);
     },
@@ -680,6 +715,7 @@ function Reader({
       controllerRef.current = playSentenceAudio(sentence, {
         source: audioSource,
         voicevoxSelection,
+        castVoices: castVoicesRef.current,
         rate: state.speechRate,
         deviceVoiceURI: state.speechVoiceURI,
         onEnd: () => {
@@ -750,6 +786,10 @@ function Reader({
         <h1 className="reading-title">{piece.title}</h1>
         <p className="reading-subtitle">{piece.titleRomaji}</p>
         <p className="reading-intro">{piece.description}</p>
+        <p className="reading-cast">
+          登場人物 · Cast: {castForPiece(piece).map((c) => c.name).join(' · ')}
+          <span className="reading-cast-hint"> — voices in 声 settings</span>
+        </p>
         {audioSource === 'device' && ttsSupported() && voicesLoaded && voices.length === 0 && (
           <div className="audio-note">
             <p>
@@ -1204,6 +1244,7 @@ function SentenceSheet({
           sheetController.current = playSentenceAudio(sentence, {
             source: audioSource,
             voicevoxSelection: voicevoxSelectionOf(state),
+            castVoices: castVoicesOf(state),
             rate: state.speechRate,
             deviceVoiceURI: state.speechVoiceURI,
             onEnd: () => {},
@@ -1281,24 +1322,35 @@ function VoiceDownloadGuidance() {
 
 function VoiceSheet({
   state,
+  piece,
   onClose,
   onSelectVoice,
   onSelectAudioSource,
   onSelectVoicevox,
+  onSetCastVoice,
+  onResetCastVoices,
 }: {
   state: LearnerState;
+  /** Story being read; its cast is what Cast mode configures. */
+  piece?: Piece;
   onClose: () => void;
   onSelectVoice: (voiceURI: string | undefined) => void;
   onSelectAudioSource: (source: AudioSource) => void;
   onSelectVoicevox: (selection: string) => void;
+  onSetCastVoice: (character: Character, voiceId: string) => void;
+  onResetCastVoices: () => void;
 }) {
   const { voices, loaded } = useJapaneseVoices();
   const [previewing, setPreviewing] = useState<string | null>(null);
+  const [expandedCharacterId, setExpandedCharacterId] = useState<string | null>(null);
   const previewController = useRef<PlaybackController | null>(null);
   const selected = resolveVoice(state.speechVoiceURI, voices);
   const autoPick = voices[0];
   const source = audioSourceOf(state);
   const voicevoxSelection = voicevoxSelectionOf(state);
+  const castVoices = castVoicesOf(state);
+  const cast = piece ? castForPiece(piece) : CHARACTERS;
+  const hasCastOverrides = Object.keys(castVoices).length > 0;
 
   useEffect(
     () => () => {
@@ -1332,17 +1384,18 @@ function VoiceSheet({
     stopPreview();
     setPreviewing(`voicevox:${selection}`);
     if (selection === 'cast') {
-      // ゆい -> れん: hear the conversation, not just one voice.
+      // ゆい -> れん: hear the conversation, not just one voice. Uses the
+      // learner's configured voices for those characters.
       const [first, second] = CAST_PREVIEW_SENTENCE_IDS;
       const firstSentence = { id: first, speaker: 'ゆい' } as Sentence;
       const secondSentence = { id: second, speaker: 'れん' } as Sentence;
       previewController.current = playAudioFile(
-        voiceIdForSentence('cast', firstSentence),
+        voiceIdForSentence('cast', firstSentence, castVoices),
         first,
         state.speechRate,
         () => {
           previewController.current = playAudioFile(
-            voiceIdForSentence('cast', secondSentence),
+            voiceIdForSentence('cast', secondSentence, castVoices),
             second,
             state.speechRate,
             () => setPreviewing(null),
@@ -1359,13 +1412,35 @@ function VoiceSheet({
     }
   };
 
-  const castSummary = Object.entries(CAST)
-    .map(([speaker, voiceId]) => {
-      const voice = VOICEVOX_VOICES.find((v) => v.id === voiceId);
-      return `${speaker} ${voice?.name ?? voiceId}`;
-    })
+  /** A line this character actually speaks (this story first), for previews. */
+  const sampleSentenceIdFor = (character: Character): string => {
+    const pools = piece ? [piece, ...PIECES.filter((p) => p.id !== piece.id)] : PIECES;
+    for (const pool of pools) {
+      const line = pool.sentences.find(
+        (sentence) => characterForSentence(sentence).id === character.id,
+      );
+      if (line) return line.id;
+    }
+    return VOICEVOX_PREVIEW_SENTENCE_ID;
+  };
+
+  const previewCastVoice = (character: Character, voiceId: string) => {
+    stopPreview();
+    const key = `cast:${character.id}:${voiceId}`;
+    setPreviewing(key);
+    previewController.current = playAudioFile(
+      voiceId,
+      sampleSentenceIdFor(character),
+      state.speechRate,
+      () => setPreviewing((current) => (current === key ? null : current)),
+    );
+  };
+
+  const voiceName = (voiceId: string) =>
+    VOICEVOX_VOICES.find((v) => v.id === voiceId)?.name ?? voiceId;
+  const castSummary = cast
+    .map((character) => `${character.name} ${voiceName(voiceIdForCharacter(character, castVoices))}`)
     .join(' · ');
-  const narrationVoice = VOICEVOX_VOICES.find((v) => v.id === NARRATION_VOICE_ID);
 
   return (
     <SheetShell title="Japanese voice" onClose={onClose}>
@@ -1413,9 +1488,7 @@ function VoiceSheet({
                     <span className="voice-check" aria-hidden="true"> ✓</span>
                   )}
                 </span>
-                <span className="voice-meta">
-                  Narration {narrationVoice?.name} · {castSummary}
-                </span>
+                <span className="voice-meta">{castSummary}</span>
               </button>
               <button
                 type="button"
@@ -1426,6 +1499,124 @@ function VoiceSheet({
                 {previewing === 'voicevox:cast' ? '♪' : '▶'}
               </button>
             </div>
+          </div>
+
+          {voicevoxSelection === 'cast' && (
+            <section className="cast-config" aria-label="Cast voices">
+              <h3 className="cast-config-title">
+                登場人物 · Cast{piece ? ` — ${piece.title}` : ''}
+              </h3>
+              <p className="voice-hint">
+                Tap a character to choose their voice. Choices are saved per character,
+                so recurring characters keep their voice in other stories too.
+              </p>
+              <div className="voice-list">
+                {cast.map((character) => {
+                  const currentVoiceId = voiceIdForCharacter(character, castVoices);
+                  const isCustom = castVoices[character.id] !== undefined;
+                  const expanded = expandedCharacterId === character.id;
+                  return (
+                    <div
+                      key={character.id}
+                      className="cast-character"
+                      data-character-id={character.id}
+                    >
+                      <button
+                        type="button"
+                        className="cast-character-row"
+                        aria-expanded={expanded}
+                        aria-label={`${character.name} voice: ${voiceName(currentVoiceId)}. Tap to change.`}
+                        onClick={() =>
+                          setExpandedCharacterId(expanded ? null : character.id)
+                        }
+                      >
+                        <span className="cast-character-main">
+                          <span className="voice-name">
+                            {character.name}
+                            {character.nameRomaji && (
+                              <span className="cast-character-romaji">
+                                {' '}
+                                {character.nameRomaji}
+                              </span>
+                            )}
+                          </span>
+                          <span className="voice-meta">{character.description}</span>
+                        </span>
+                        <span className="cast-character-voice">
+                          {voiceName(currentVoiceId)}
+                          <span className="cast-character-tag">
+                            {isCustom ? 'Custom' : 'Default'}
+                          </span>
+                          <span aria-hidden="true">{expanded ? ' ▾' : ' ▸'}</span>
+                        </span>
+                      </button>
+                      {expanded && (
+                        <div
+                          className="cast-voice-options"
+                          role="radiogroup"
+                          aria-label={`Voice for ${character.name}`}
+                        >
+                          {VOICEVOX_VOICES.map((voice) => {
+                            const isCurrent = voice.id === currentVoiceId;
+                            const previewKey = `cast:${character.id}:${voice.id}`;
+                            return (
+                              <div
+                                key={voice.id}
+                                className={`cast-voice-option${isCurrent ? ' selected' : ''}`}
+                              >
+                                <button
+                                  type="button"
+                                  className="cast-voice-select"
+                                  role="radio"
+                                  aria-checked={isCurrent}
+                                  aria-label={`Set ${character.name} voice to ${voice.name}`}
+                                  data-voice-id={voice.id}
+                                  onClick={() => onSetCastVoice(character, voice.id)}
+                                >
+                                  <span className="voice-name">
+                                    {voice.name}
+                                    {isCurrent && (
+                                      <span className="voice-check" aria-hidden="true"> ✓</span>
+                                    )}
+                                  </span>
+                                  <span className="voice-meta">
+                                    {voice.description}
+                                    {voice.id === character.defaultVoiceId && ' · Default'}
+                                  </span>
+                                </button>
+                                <button
+                                  type="button"
+                                  className="voice-preview cast-voice-preview"
+                                  aria-label={`Preview ${character.name} in ${voice.name}`}
+                                  onClick={() => previewCastVoice(character, voice.id)}
+                                >
+                                  {previewing === previewKey ? '♪' : '▶'}
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              {hasCastOverrides && (
+                <button
+                  type="button"
+                  className="ghost-button voice-auto"
+                  onClick={onResetCastVoices}
+                >
+                  Reset cast to defaults
+                </button>
+              )}
+            </section>
+          )}
+
+          <h3 className="cast-config-title voice-single-title">
+            Or one voice for everything
+          </h3>
+          <div className="voice-list" role="radiogroup" aria-label="Single VOICEVOX voice">
             {VOICEVOX_VOICES.map((voice) => {
               const isSelected = voicevoxSelection === voice.id;
               return (

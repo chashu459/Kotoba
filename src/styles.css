@@ -400,6 +400,19 @@ button:disabled {
   margin: 0 0 10px;
 }
 
+.reading-cast {
+  color: var(--warm);
+  font-size: 0.9rem;
+  font-weight: 600;
+  margin: 0 0 18px;
+  overflow-wrap: anywhere;
+}
+
+.reading-cast-hint {
+  color: var(--ink-faint);
+  font-weight: 400;
+}
+
 .audio-note {
   background: var(--warm-soft);
   border-radius: 12px;
@@ -1361,4 +1374,108 @@ button:disabled {
   font-size: 0.82rem;
   margin: 16px 0 0;
   overflow-wrap: anywhere;
+}
+
+
+/* Cast configuration inside the voice sheet */
+.cast-config {
+  margin-top: 18px;
+}
+
+.cast-config-title {
+  margin: 0 0 8px;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.voice-single-title {
+  margin-top: 20px;
+}
+
+.cast-character {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+  padding: 6px;
+}
+
+.cast-character-row {
+  width: 100%;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  padding: 8px 10px;
+}
+
+.cast-character-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cast-character-romaji {
+  color: var(--ink-faint);
+  font-weight: 400;
+  font-size: 0.88rem;
+}
+
+.cast-character-voice {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  font-weight: 600;
+  text-align: right;
+}
+
+.cast-character-tag {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--warm);
+}
+
+.cast-voice-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 2px 2px 4px;
+}
+
+.cast-voice-option {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper-raised);
+  padding: 4px;
+}
+
+.cast-voice-option.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.cast-voice-select {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 48px;
+  text-align: left;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+}
+
+.cast-voice-preview {
+  width: 48px;
+  min-height: 48px;
 }

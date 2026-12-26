@@ -69,16 +69,23 @@ contexts.
     character a consistent distinct voice so dialogue sounds like a
     conversation, while narration/articles stay in one calm voice:
 
-    | Role | Voice |
+    | Character | Default voice |
     |---|---|
-    | Narration / articles | 四国めたん |
+    | 語り手 (narration / articles) | 四国めたん |
     | ゆい (weekend conversation) | ずんだもん |
     | れん (weekend conversation) | 玄野武宏 |
     | 葵 (konbini mystery) | 東北ずん子 |
     | 男 (konbini mystery) | 玄野武宏 |
     | 店主 (Kyoto café) | 東北ずん子 |
 
-    Any single voice can also be chosen for everything. If a line has no
+    Each story has a cast (shown at the top of the reader), and in Cast
+    mode the 声 sheet lists that story's cast: tap a character to give them
+    any of the four voices, with ▶ preview of a line they actually speak.
+    Choices are saved per character, not per story — a recurring character
+    keeps their voice wherever they appear — and "Reset cast to defaults"
+    undoes them all. Since every sentence is recorded in every voice,
+    remapping a character needs no new audio and takes effect on the next
+    line played. Any single voice can also be chosen for everything. If a line has no
     recording or a file fails to play, that sentence automatically falls
     back to the device voice and the passage continues.
   - **Device voices** — browser `speechSynthesis`; the picker lists every
@@ -95,7 +102,7 @@ pieces finished, familiarity breakdown, recently read, and every word you've
 tapped with the sentence you met it in. No streaks, no dashboard bloat.
 
 **Persistence** — `localStorage` only: assistance level and toggles, speech
-rate, audio source, VOICEVOX selection and chosen device voice, per-piece scroll position/progress/reading time, word familiarity with
+rate, audio source, VOICEVOX selection, per-character cast voices and chosen device voice, per-piece scroll position/progress/reading time, word familiarity with
 encounter contexts. Refreshing mid-piece returns you to the same sentence
 (hash routes: `#/read/<piece-id>`, `#/words`).
 
@@ -107,8 +114,9 @@ src/
   data/content.ts   Manually annotated pieces + vocabulary dictionary
   lib/storage.ts    localStorage load/save, defaults
   lib/tts.ts        speechSynthesis wrapper: device-voice ranking + playback
-  lib/audio.ts      VOICEVOX/device source routing, cast, fallback, preload
-  data/voicevoxVoices.ts  VOICEVOX voices, cast table, credit lines
+  lib/audio.ts      VOICEVOX/device source routing, cast resolution, fallback, preload
+  data/characters.ts      Character registry: recurring characters + default voices
+  data/voicevoxVoices.ts  VOICEVOX voices and credit lines
   data/audioManifest.ts   Generated list of pre-generated audio files
   App.tsx           Library, Reader, bottom sheets, Words & progress
   styles.css        Mobile-first CSS; tablet/desktop enhancements at the end
@@ -138,6 +146,23 @@ VOICEVOX:四国めたん · VOICEVOX:ずんだもん · VOICEVOX:東北ずん子
 VOICEVOX:玄野武宏(CV:ガロ). 春日部つむぎ was sampled but excluded: her
 terms prohibit secondary redistribution of generated audio, which
 committing MP3s to a public repo would be; 東北ずん子 takes her cast slot.
+
+### Characters and cast
+
+Characters live in a registry (`src/data/characters.ts`): a stable id
+(`aoi`), display name （葵）, a short role description, and a default
+VOICEVOX voice. Each piece declares its cast as character ids
+(`Piece.cast`, in display order; include `narrator` when the piece has
+narration), and sentences name their speaker with the printed `speaker`
+label — or `characterId` directly — which resolves through the registry;
+lines with no speaker are the narrator. Characters are recurring by
+design: reuse the same character id in a new piece's cast and tag their
+lines, and it's the same person, including the learner's configured voice
+for them (stored in `localStorage` by character id). To add a character:
+add a registry entry, include the id in the piece's `cast`, tag their
+lines. Existing pieces never need to change, and a character can be in a
+story's cast before they speak. If a piece omits `cast`, it's derived from
+its sentences' speakers.
 
 ### Data model
 

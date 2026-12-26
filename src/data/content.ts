@@ -323,6 +323,7 @@ const conversation: Piece = {
   category: 'conversation',
   level: 'N4-ish',
   estimatedMinutes: 4,
+  cast: ['yui', 'ren'],
   sentences: [
     s('wm-1',
       [p('ねえ、'), w('shuumatsu', '週末', 'しゅうまつ', 'shūmatsu', [['週末', 'しゅうまつ']]), p('って'), w('yotei', '予定', 'よてい', 'yotei', [['予定', 'よてい']]), p('ある？')],
@@ -442,6 +443,7 @@ const mystery: Piece = {
   category: 'mystery',
   level: 'N4–N3',
   estimatedMinutes: 6,
+  cast: ['narrator', 'aoi', 'konbini-man'],
   series: '連載 · 第1話',
   sentences: [
     s('kb-1',
@@ -575,6 +577,7 @@ const article: Piece = {
   category: 'articles',
   level: 'N3-ish',
   estimatedMinutes: 6,
+  cast: ['narrator'],
   sentences: [
     s('wf-1',
       [w('shiken', '試験', 'しけん', 'shiken', [['試験', 'しけん']]), p('の'), w('mae', '前', 'まえ', 'mae', [['前', 'まえ']]), p('に'), w('isshoukenmei', '一生懸命', 'いっしょうけんめい', 'isshōkenmei', [['一生懸命', 'いっしょうけんめい']]), w('oboeru', '覚えた', 'おぼえた', 'oboeta', [['覚', 'おぼ'], ['えた']]), w('tango', '単語', 'たんご', 'tango', [['単語', 'たんご']]), p('が、'), w('yokujitsu', '翌日', 'よくじつ', 'yokujitsu', [['翌日', 'よくじつ']]), p('にはもう'), w('omoidasu', '思い出せない', 'おもいだせない', 'omoidasenai', [['思', 'おも'], ['い'], ['出', 'だ'], ['せない']]), p('。')],
@@ -674,6 +677,7 @@ const travel: Piece = {
   category: 'travel-culture',
   level: 'N4-ish',
   estimatedMinutes: 5,
+  cast: ['narrator', 'cafe-owner'],
   sentences: [
     s('rc-1',
       [w('kyouto', '京都', 'きょうと', 'Kyōto', [['京都', 'きょうと']]), p('の'), w('roji', '路地', 'ろじ', 'roji', [['路地', 'ろじ']]), p('を'), w('aruku', '歩いている', 'あるいている', 'aruite iru', [['歩', 'ある'], ['いている']]), p('と、コーヒーのいい'), w('kaori', '香り', 'かおり', 'kaori', [['香', 'かお'], ['り']]), p('がした。')],
@@ -762,6 +766,7 @@ const christmas: Piece = {
   category: 'slice-of-life',
   level: 'N4-ish',
   estimatedMinutes: 4,
+  cast: ['narrator'],
   sentences: [
     s('cm-1',
       [w('kurisumasu', 'クリスマス', 'くりすます', 'kurisumasu'), p('の'), w('asa', '朝', 'あさ', 'asa', [['朝', 'あさ']]), p('、'), w('mado', '窓', 'まど', 'mado', [['窓', 'まど']]), p('の'), w('soto', '外', 'そと', 'soto', [['外', 'そと']]), p('は'), w('shizuka', '静か', 'しずか', 'shizuka', [['静', 'しず'], ['か']]), p('だった。')],

@@ -1,6 +1,7 @@
 /**
- * VOICEVOX voices pre-generated for Kotoba, and the "cast" that assigns a
- * distinct voice to each character so dialogue sounds like a conversation.
+ * VOICEVOX voices pre-generated for Kotoba. Which character speaks with
+ * which voice (the cast, and the learner's per-character configuration)
+ * lives in src/data/characters.ts.
  *
  * This module is pure data (no browser APIs) so both the app and
  * scripts/generate-audio.mjs can import it.
@@ -25,7 +26,7 @@ export interface VoicevoxVoice {
   name: string;
   /** VOICEVOX ENGINE speaker/style id (ノーマル style). */
   speakerId: number;
-  /** Short learner-facing description of the voice / role. */
+  /** Short learner-facing description of the voice. */
   description: string;
   /** Required credit line. */
   credit: string;
@@ -36,49 +37,31 @@ export const VOICEVOX_VOICES: VoicevoxVoice[] = [
     id: 'metan',
     name: '四国めたん',
     speakerId: 2,
-    description: 'Calm female — narration voice in Cast mode',
+    description: 'Calm female',
     credit: 'VOICEVOX:四国めたん',
   },
   {
     id: 'zundamon',
     name: 'ずんだもん',
     speakerId: 3,
-    description: 'Bright female — ゆい in Cast mode',
+    description: 'Bright female',
     credit: 'VOICEVOX:ずんだもん',
   },
   {
     id: 'zunko',
     name: '東北ずん子',
     speakerId: 107,
-    description: 'Warm female — 葵 and the café owner in Cast mode',
+    description: 'Warm female',
     credit: 'VOICEVOX:東北ずん子',
   },
   {
     id: 'kurono',
     name: '玄野武宏',
     speakerId: 11,
-    description: 'Male — れん and the man in Cast mode',
+    description: 'Male',
     credit: 'VOICEVOX:玄野武宏(CV:ガロ)',
   },
 ];
-
-/** Voice used for narration (sentences without a speaker) in Cast mode. */
-export const NARRATION_VOICE_ID = 'metan';
-
-/**
- * Cast table: sentence.speaker -> voice id. Every character keeps one
- * consistent voice across a piece, and dialogue partners always differ, so
- * passage playback sounds like people talking to each other. Articles and
- * other non-dialogue pieces have no speakers and stay in the single
- * narration voice. Unknown future speakers fall back to narration.
- */
-export const CAST: Record<string, string> = {
-  ゆい: 'zundamon',
-  れん: 'kurono',
-  葵: 'zunko',
-  男: 'kurono',
-  店主: 'zunko',
-};
 
 /** Sentence whose pre-generated file previews a single voice. */
 export const VOICEVOX_PREVIEW_SENTENCE_ID = 'wm-3';
