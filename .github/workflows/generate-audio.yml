@@ -30,12 +30,14 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v6
         with:
           # Fetch the branch, not the triggering SHA: this repo uses
           # SHA-256 object ids and fetch-by-SHA fails in checkout.
           ref: main
           fetch-depth: 0
+        env:
+          GIT_DEFAULT_HASH: sha256
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -89,7 +91,7 @@ jobs:
             exit 0
           fi
 
-          git commit -m "chore: generate Japanese audio"
+          git commit -m "[audio] Generate Japanese audio"
           # A human push may have landed while audio was generating.
           git pull --rebase
           git push
