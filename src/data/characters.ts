@@ -64,7 +64,7 @@ export const CHARACTERS: Character[] = [
     description: 'Night-shift clerk in 午前二時のコンビニ',
     traits: ['composed', 'observant', 'night owl'],
     personality: 'Composed and watchful on the night shift; she notices patterns in people long before she says anything about them.',
-    defaultVoiceId: 'zunko',
+    defaultVoiceId: 'hau',
     speakerLabels: ['葵'],
   },
   {
@@ -84,7 +84,7 @@ export const CHARACTERS: Character[] = [
     description: 'Owner of the café in 路地の奥の喫茶店',
     traits: ['warm', 'unhurried', 'welcoming'],
     personality: 'Warm and unhurried, the kind of owner who remembers your order and makes a small room feel like yours.',
-    defaultVoiceId: 'zunko',
+    defaultVoiceId: 'suzumatsu',
     speakerLabels: ['店主'],
   },
 ];

@@ -8,14 +8,15 @@
  *
  * Credits (required by the VOICEVOX / voice-library terms; shown in the
  * voice sheet footer and the README):
- *   VOICEVOX:四国めたん / VOICEVOX:ずんだもん / VOICEVOX:東北ずん子 /
+ *   VOICEVOX:四国めたん / VOICEVOX:ずんだもん / VOICEVOX:冥鳴ひまり /
  *   VOICEVOX:玄野武宏(CV:ガロ) / VOICEVOX:雀松朱司 / VOICEVOX:雨晴はう /
  *   VOICEVOX:波音リツ / VOICEVOX:九州そら
  *
  * The second four （雀松朱司 adult male, 雨晴はう soft female, 波音リツ
  * strong/cool female, 九州そら gentle/warm female) were added as extra
- * selector options; cast defaults are unchanged. 東北きりたん was tried
- * and dropped (vibrato/static timbre); 波音リツ is generated extra-gentle
+ * selector options. 東北きりたん was tried and dropped (vibrato/static
+ * timbre), as was 東北ずん子 (learner didn't like her voice); 冥鳴ひまり
+ * (calm/mature female) takes the eighth slot. 波音リツ is generated extra-gentle
  * (intonationScale 0.65) for the same reason. All eight are
  * credit-only under the official VOICEVOX VVM terms (commercial and
  * non-commercial use allowed with credit, no prior confirmation).
@@ -28,9 +29,7 @@
  *
  * 春日部つむぎ was sampled but is not included: her terms prohibit
  * secondary redistribution (二次配布) of generated audio, which is exactly
- * what committing MP3s to a public repo would be. 東北ずん子 (same
- * 東北ずん子プロジェクト terms as ずんだもん/四国めたん: credit = OK)
- * takes her slot in the cast. 九州そら speaks ~60% slower than the rest
+ * what committing MP3s to a public repo would be. 九州そら speaks ~60% slower than the rest
  * of the cast at the same speedScale, so she carries a speedScale
  * override (1.35) to match the cast pace.
  */
@@ -83,12 +82,12 @@ export const VOICEVOX_VOICES: VoicevoxVoice[] = [
     credit: 'VOICEVOX:ずんだもん',
   },
   {
-    id: 'zunko',
-    name: '東北ずん子',
-    speakerId: 107,
-    description: 'Warm female',
-    vibe: 'Warm, composed, gentle',
-    credit: 'VOICEVOX:東北ずん子',
+    id: 'himari',
+    name: '冥鳴ひまり',
+    speakerId: 14,
+    description: 'Calm mature female',
+    vibe: 'Calm, mature, composed',
+    credit: 'VOICEVOX:冥鳴ひまり',
   },
   {
     id: 'kurono',

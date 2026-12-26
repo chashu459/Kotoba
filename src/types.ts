@@ -158,11 +158,40 @@ export interface Piece {
  */
 export type Familiarity = 'encountered' | 'recognized' | 'familiar' | 'mastered';
 
-export const FAMILIARITY_LEVELS: { id: Familiarity; label: string; hint: string }[] = [
-  { id: 'encountered', label: 'Encountered', hint: 'Seen it, still decoding' },
-  { id: 'recognized', label: 'Recognized', hint: 'I know this one when I see it' },
-  { id: 'familiar', label: 'Familiar', hint: 'Reads smoothly in context' },
-  { id: 'mastered', label: 'Mastered', hint: 'No help needed' },
+export const FAMILIARITY_LEVELS: {
+  id: Familiarity;
+  label: string;
+  hint: string;
+  definition: string;
+}[] = [
+  {
+    id: 'encountered',
+    label: 'Encountered',
+    hint: 'Context only — still guessing',
+    definition:
+      'Seen it, but the meaning only comes from context or guessing — or you don’t really know it yet.',
+  },
+  {
+    id: 'recognized',
+    label: 'Recognized',
+    hint: 'Meaning yes, reading shaky',
+    definition:
+      'You know what it means when you see it, but the reading/pronunciation or recall is shaky.',
+  },
+  {
+    id: 'familiar',
+    label: 'Familiar',
+    hint: 'Meaning + reading come quickly',
+    definition:
+      'Meaning and reading both come quickly, without needing the sentence to figure it out. Recognizing a compound as a whole word counts — this is per word, not per kanji. Furigana fades for Familiar words (toggle in reading controls).',
+  },
+  {
+    id: 'mastered',
+    label: 'Mastered',
+    hint: 'Read & use it without thinking',
+    definition:
+      'You could read it aloud and use it yourself without thinking. Furigana fades for Mastered words too.',
+  },
 ];
 
 export interface WordEncounter {
@@ -231,6 +260,12 @@ export interface LearnerState {
    * their voice in every story. Missing entry = the character's default.
    */
   castVoices?: Record<string, string>;
+  /**
+   * Hide furigana for words marked Familiar/Mastered in Light/Guided, so
+   * known words stop carrying training wheels. Default on (undefined =
+   * on); tapping the word still shows its reading in the sheet.
+   */
+  hideFamiliarFurigana?: boolean;
   pieces: Record<string, PieceProgress>;
   words: Record<string, WordProgress>;
   /** Most recently opened piece, for "continue reading". */

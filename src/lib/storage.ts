@@ -10,6 +10,7 @@ export const defaultState: LearnerState = {
   audioSource: 'voicevox',
   voicevoxSelection: 'cast',
   castVoices: {},
+  hideFamiliarFurigana: true,
   pieces: {},
   words: {},
 };

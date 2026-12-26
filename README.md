@@ -52,7 +52,16 @@ contexts.
   usage note, example sentence, and where you've met it before. Mark
   familiarity — Encountered / Recognized / Familiar / Mastered — which is
   reading recognition, not flashcard state. Underlines fade as familiarity
-  grows.
+  grows. Judge by the weaker of meaning and reading: context-only
+  understanding is Encountered; meaning yes but pronunciation shaky is
+  Recognized; meaning and reading both coming quickly (a compound
+  recognized as a whole word counts — per word, not per kanji) is
+  Familiar; being able to read it aloud and use it yourself is Mastered.
+  The same guide is in the word sheet and Words & progress. In
+  Light/Guided, furigana fades for Familiar/Mastered words by default
+  ("Hide furigana for familiar words" toggle in the reading controls,
+  persisted) — tapping the word still shows its reading. Romaji is
+  sentence/chunk-level, so it does not fade per word.
 - **Tap a sentence** (or 解説 Explain) → sheet with furigana, romaji, natural
   translation, chunk-by-chunk breakdown, vocabulary list, and concise
   grammar notes. Close and keep reading.
@@ -69,7 +78,7 @@ contexts.
     (labeled "Narrator voice" in the selector): calm and observant, she
     reads narration and articles by default, distinct from the character
     voices — though she can still be cast for a character. The other
-    voices: ずんだもん (bright), 東北ずん子 (warm), 玄野武宏 (reserved
+    voices: ずんだもん (bright), 冥鳴ひまり (calm/mature), 玄野武宏 (reserved
     male), 雀松朱司 (adult male), 雨晴はう (soft), 波音リツ (strong/cool),
     九州そら (gentle/warm) — each with a personality/vibe label in
     the selector to help match voice to character. **Cast mode** (the default selection) gives each
@@ -81,13 +90,13 @@ contexts.
     | 語り手 (narration / articles) | 四国めたん |
     | ゆい (weekend conversation) | ずんだもん |
     | れん (weekend conversation) | 玄野武宏 |
-    | 葵 (konbini mystery) | 東北ずん子 |
+    | 葵 (konbini mystery) | 雨晴はう |
     | 男 (konbini mystery) | 玄野武宏 |
-    | 店主 (Kyoto café) | 東北ずん子 |
+    | 店主 (Kyoto café) | 雀松朱司 |
 
     Each story has a cast (shown at the top of the reader), and in Cast
     mode the 声 sheet lists that story's cast: tap a character to give them
-    any of the four voices, with ▶ preview of a line they actually speak.
+    any of the eight voices, with ▶ preview of a line they actually speak.
     Choices are saved per character, not per story — a recurring character
     keeps their voice wherever they appear — and "Reset cast to defaults"
     undoes them all. Since every sentence is recorded in every voice,
@@ -158,13 +167,13 @@ The script reads sentence ids/text directly from `src/data/content.ts`
 which is how the app knows which recordings exist without probing.
 
 Voice credits (also in the app's voice sheet):
-VOICEVOX:四国めたん · VOICEVOX:ずんだもん · VOICEVOX:東北ずん子 ·
+VOICEVOX:四国めたん · VOICEVOX:ずんだもん · VOICEVOX:冥鳴ひまり ·
 VOICEVOX:玄野武宏(CV:ガロ) · VOICEVOX:雀松朱司 · VOICEVOX:雨晴はう ·
 VOICEVOX:波音リツ · VOICEVOX:九州そら. All eight are credit-only
 under the official VOICEVOX VVM terms. 春日部つむぎ was sampled but
 excluded: her terms prohibit secondary redistribution of generated
-audio, which committing MP3s to a public repo would be; 東北ずん子 takes
-her cast slot. 青山龍星 / もち子さん / 後鬼 were passed over for
+audio, which committing MP3s to a public repo would be. 東北ずん子 and
+東北きりたん were tried and dropped on listening preference. 青山龍星 / もち子さん / 後鬼 were passed over for
 prior-confirmation clauses.
 
 ### Characters and cast

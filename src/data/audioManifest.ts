@@ -151,7 +151,7 @@ export const AUDIO_MANIFEST: Record<string, readonly string[]> = {
     "wm-8",
     "wm-9"
   ],
-  "zunko": [
+  "himari": [
     "cm-1",
     "cm-10",
     "cm-2",

@@ -845,6 +845,7 @@ function Reader({
                 <SentenceText
                   sentence={sentence}
                   furigana={settings.furigana}
+                  hideFamiliarFurigana={state.hideFamiliarFurigana !== false}
                   state={state}
                   onOpenWord={(token) =>
                     token.vocabId && onOpenWord(token.vocabId, piece, sentence, token)
@@ -938,6 +939,21 @@ function Reader({
           </button>
           <button
             type="button"
+            className={state.hideFamiliarFurigana !== false ? 'dock-toggle active' : 'dock-toggle'}
+            aria-pressed={state.hideFamiliarFurigana !== false}
+            aria-label="Hide furigana for familiar words"
+            title="Hide furigana for words marked Familiar or Mastered"
+            onClick={() =>
+              update((prev) => ({
+                ...prev,
+                hideFamiliarFurigana: prev.hideFamiliarFurigana === false,
+              }))
+            }
+          >
+            Familiar: no ふりがな
+          </button>
+          <button
+            type="button"
             className={settings.romaji ? 'dock-toggle active' : 'dock-toggle'}
             aria-pressed={settings.romaji}
             onClick={() => toggleSetting('romaji')}
@@ -1020,12 +1036,15 @@ function Reader({
 function SentenceText({
   sentence,
   furigana,
+  hideFamiliarFurigana,
   state,
   onOpenWord,
   onOpenSentence,
 }: {
   sentence: Sentence;
   furigana: boolean;
+  /** Fade furigana on Familiar/Mastered words (training wheels off). */
+  hideFamiliarFurigana: boolean;
   state: LearnerState;
   onOpenWord: (token: Token) => void;
   onOpenSentence: () => void;
@@ -1044,7 +1063,14 @@ function SentenceText({
           <WordToken
             key={i}
             token={token}
-            furigana={furigana}
+            furigana={
+              furigana &&
+              !(
+                hideFamiliarFurigana &&
+                (state.words[token.vocabId]?.level === 'familiar' ||
+                  state.words[token.vocabId]?.level === 'mastered')
+              )
+            }
             level={state.words[token.vocabId]?.level}
             onTap={() => onOpenWord(token)}
           />
@@ -1180,6 +1206,7 @@ function WordSheet({
             </button>
           ))}
         </div>
+        <FamiliarityGuide />
       </div>
 
       {progress && progress.encounters.length > 0 && (
@@ -1778,6 +1805,30 @@ function VoiceSheet({
   );
 }
 
+
+/** Plain-language guide to the familiarity levels, shared by the word
+ * sheet and Words & progress. The rule of thumb: judge by the weaker of
+ * meaning and reading; context-only understanding is Encountered. */
+function FamiliarityGuide() {
+  return (
+    <details className="familiarity-guide">
+      <summary>Which level should I pick?</summary>
+      <p className="familiarity-guide-rule">
+        Judge by the weaker of meaning and reading. Context-only understanding = Encountered;
+        meaning yes but pronunciation shaky = Recognized.
+      </p>
+      <dl>
+        {FAMILIARITY_LEVELS.map(({ id, label, definition }) => (
+          <div key={id} className="familiarity-guide-row">
+            <dt>{label}</dt>
+            <dd>{definition}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  );
+}
+
 /* ---------------- Words & progress ---------------- */
 
 function WordsView({
@@ -1855,6 +1906,7 @@ function WordsView({
           </button>
         ))}
       </section>
+      <FamiliarityGuide />
 
       {recentPieces.length > 0 && (
         <section className="words-section">
