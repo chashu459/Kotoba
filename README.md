@@ -179,7 +179,9 @@ encounter contexts. Refreshing mid-piece returns you to the same sentence
 ```
 src/
   types.ts          Data model + learner-progress model (the contracts)
-  data/content.ts   Manually annotated pieces + vocabulary dictionary
+  data/content.ts   Library index: piece order, categories, re-exports
+  data/pieces/      One file per piece (manually annotated)
+  data/vocab.ts     Shared vocabulary dictionary + authoring helpers
   lib/storage.ts    localStorage load/save, defaults
   lib/tts.ts        speechSynthesis wrapper: device-voice ranking + playback
   lib/audio.ts      VOICEVOX/device source routing, cast resolution, fallback, preload
@@ -213,7 +215,20 @@ npm run generate-audio                # skips existing files; --force redoes all
 
 The script reads sentence ids/text directly from `src/data/content.ts`
 (Node ≥ 22.18, ffmpeg required) and rewrites `src/data/audioManifest.ts`,
-which is how the app knows which recordings exist without probing.
+which is how the app knows which recordings exist without probing. Note
+the data layer uses explicit `.ts` import extensions so Node's type
+stripping can load it directly (`allowImportingTsExtensions` in
+tsconfig).
+
+In CI, `.github/workflows/generate-audio.yml` does this automatically:
+pushing changes under `src/data/**` (a new/edited piece or vocab), the
+generation script, or package files runs the pinned VOICEVOX ENGINE
+0.26.2 Docker image, generates any missing MP3s, and commits them plus
+the manifest back to `main` as github-actions[bot]. It can also be run
+manually from the Actions tab, with a `force` input to regenerate
+everything. So the normal flow for new content is: push the piece, wait
+for the bot commit, pull. Until the bot commit lands, new lines fall
+back to the device voice.
 
 Voice credits (also in the app's voice sheet):
 VOICEVOX:四国めたん · VOICEVOX:ずんだもん · VOICEVOX:冥鳴ひまり ·
@@ -224,6 +239,17 @@ excluded: her terms prohibit secondary redistribution of generated
 audio, which committing MP3s to a public repo would be. 東北ずん子 and
 東北きりたん were tried and dropped on listening preference. 青山龍星 / もち子さん / 後鬼 were passed over for
 prior-confirmation clauses.
+
+### Adding a piece
+
+Each piece is one file in `src/data/pieces/<slug>.ts` exporting a
+`Piece` (copy an existing piece as a template). New vocabulary entries
+go in the shared dictionary in `src/data/vocab.ts` — ids must be unique
+and stable, since learner progress is keyed by them; reuse existing ids
+for recurring words. Then import the piece in `src/data/content.ts` and
+add it to `PIECES` (library order, newest first). Sentence ids must be
+unique across all pieces — they name the audio files. Pushing triggers
+the audio workflow above, which generates and commits the recordings.
 
 ### Characters and cast
 
