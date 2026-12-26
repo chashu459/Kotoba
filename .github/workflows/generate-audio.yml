@@ -30,7 +30,12 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
+        with:
+          # Fetch the branch, not the triggering SHA: this repo uses
+          # SHA-256 object ids and fetch-by-SHA fails in checkout.
+          ref: main
+          fetch-depth: 0
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
