@@ -752,6 +752,72 @@ button:disabled {
   color: var(--ink-faint);
 }
 
+/* Sticky phrase header (sentence sheet): stays pinned while the sheet
+   body scrolls under it. Negative margins cancel the sheet padding so
+   the background spans the full sheet width. */
+.sheet-sticky-header {
+  position: sticky;
+  top: -10px;
+  z-index: 3;
+  margin: -10px -20px 14px;
+  padding: 10px 20px 12px;
+  background: var(--paper-raised);
+  border-bottom: 1px solid var(--line);
+  box-shadow: 0 6px 14px rgba(38, 34, 28, 0.06);
+}
+
+.sheet-sticky-header .sheet-close {
+  top: 8px;
+  right: 10px;
+}
+
+.sheet-sticky-header .sheet-eyebrow {
+  padding-right: 48px;
+}
+
+.word-highlight {
+  background: var(--highlight);
+  color: inherit;
+  font-weight: 700;
+  border-radius: 4px;
+  padding: 0 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+/* Structured "How it is used": pattern rows + prose notes. */
+.usage-list {
+  display: grid;
+  gap: 8px;
+}
+
+.usage-pattern-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 9px 12px;
+}
+
+.usage-pattern {
+  font-family: var(--serif-ja);
+  font-weight: 700;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.usage-gloss {
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.usage-note {
+  color: var(--ink-soft);
+}
+
 .word-head {
   display: flex;
   align-items: flex-start;
@@ -1223,6 +1289,12 @@ button:disabled {
 
   .sheet-handle {
     display: none;
+  }
+
+  .sheet-sticky-header {
+    top: -22px;
+    margin-top: -22px;
+    padding-top: 22px;
   }
 
   @keyframes sheet-in {

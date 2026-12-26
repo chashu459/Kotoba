@@ -8,6 +8,8 @@ import type {
   Piece,
   Sentence,
   Token,
+  VocabEntry,
+  WordEncounter,
 } from './types';
 import { ASSISTANCE_PRESETS, FAMILIARITY_LEVELS, GRAMMAR_LEVELS } from './types';
 import { CATEGORIES, PIECES, VOCAB, pieceVocabIds, sentenceText } from './data/content';
@@ -1107,12 +1109,20 @@ function SentenceText({
 function SheetShell({
   title,
   onClose,
+  header,
   children,
 }: {
   title: string;
   onClose: () => void;
+  /** Optional sticky header (e.g. the phrase in the sentence sheet). */
+  header?: React.ReactNode;
   children: React.ReactNode;
 }) {
+  const closeButton = (
+    <button type="button" className="sheet-close" onClick={onClose} aria-label="Close">
+      ×
+    </button>
+  );
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div
@@ -1122,12 +1132,165 @@ function SheetShell({
         aria-label={title}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="sheet-handle" aria-hidden="true" />
-        <button type="button" className="sheet-close" onClick={onClose} aria-label="Close">
-          ×
-        </button>
+        {header ? (
+          <div className="sheet-sticky-header">
+            <div className="sheet-handle" aria-hidden="true" />
+            {closeButton}
+            {header}
+          </div>
+        ) : (
+          <>
+            <div className="sheet-handle" aria-hidden="true" />
+            {closeButton}
+          </>
+        )}
         <div className="sheet-body">{children}</div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Surface forms worth highlighting for a vocab entry, longest first:
+ * the form as met in this sentence, dictionary form, the entry word,
+ * common する conjugations, then the stem (見る → 見) as a fallback so
+ * inflected occurrences in examples still get marked.
+ */
+function highlightCandidates(entry: VocabEntry, surface?: string): string[] {
+  const forms: string[] = [];
+  const add = (form?: string) => {
+    if (form && !forms.includes(form)) forms.push(form);
+  };
+  add(surface);
+  add(entry.dictionaryForm);
+  add(entry.word);
+  if (entry.word.endsWith('する')) {
+    const base = entry.word.slice(0, -2);
+    for (const ending of ['している', 'していた', 'しました', 'しない', 'しよう', 'した', 'して', 'します', 'する']) {
+      add(base + ending);
+    }
+    add(base);
+  } else if (
+    entry.word.length > 1 &&
+    /(verb|adjective)/.test(entry.partOfSpeech)
+  ) {
+    add(entry.word.slice(0, -1));
+  }
+  return forms.sort((a, b) => b.length - a.length);
+}
+
+/** Plain text with the longest matching candidate form highlighted. */
+function HighlightedText({ text, candidates }: { text: string; candidates: string[] }) {
+  const match = candidates.find((candidate) => candidate && text.includes(candidate));
+  if (!match) return <>{text}</>;
+  const parts = text.split(match);
+  return (
+    <>
+      {parts.map((part, i) => (
+        <span key={i}>
+          {part}
+          {i < parts.length - 1 && <mark className="word-highlight">{match}</mark>}
+        </span>
+      ))}
+    </>
+  );
+}
+
+/**
+ * Encounter sentence with the met word highlighted. Prefer the actual
+ * annotated sentence so the exact token surface (e.g. 予約した for
+ * 予約する) is marked; fall back to string matching for stale records.
+ */
+function EncounterContext({
+  encounter,
+  entry,
+  candidates,
+}: {
+  encounter: WordEncounter;
+  entry: VocabEntry;
+  candidates: string[];
+}) {
+  const piece = PIECES.find((p) => p.id === encounter.pieceId);
+  const sentence = piece?.sentences.find((s) => s.id === encounter.sentenceId);
+  if (sentence && sentence.tokens.some((t) => t.vocabId === entry.id)) {
+    return (
+      <>
+        {sentence.tokens.map((token, i) =>
+          token.vocabId === entry.id ? (
+            <mark key={i} className="word-highlight">
+              {token.surface}
+            </mark>
+          ) : (
+            <span key={i}>{token.surface}</span>
+          ),
+        )}
+      </>
+    );
+  }
+  return <HighlightedText text={encounter.context} candidates={candidates} />;
+}
+
+type UsagePart =
+  | { kind: 'pattern'; pattern: string; gloss: string }
+  | { kind: 'note'; text: string };
+
+/**
+ * Light presentation-only parse of usage text: segments of the form
+ * "pattern = gloss" (separated by ';' or '. ') become pattern rows,
+ * everything else stays as prose notes. Content is preserved verbatim.
+ */
+function parseUsage(usage: string): UsagePart[] {
+  const parts: UsagePart[] = [];
+  for (const rawSegment of usage.split(/(?<=[.;])\s+/)) {
+    const segment = rawSegment.replace(/[.;]\s*$/, '').trim();
+    if (!segment) continue;
+    const eq = segment.indexOf(' = ');
+    if (eq === -1) {
+      parts.push({ kind: 'note', text: segment });
+      continue;
+    }
+    let pattern = segment.slice(0, eq).trim();
+    const gloss = segment.slice(eq + 3).trim();
+    // "Softer than stating a fact: 〜気がする = …" — prose lead-in, then pattern.
+    const colon = pattern.lastIndexOf(': ');
+    if (colon !== -1) {
+      const lead = pattern.slice(0, colon).trim();
+      const rest = pattern.slice(colon + 2).trim();
+      if (lead && lead !== 'Pattern' && /[〜\u3040-\u30ff\u4e00-\u9fff[]/.test(rest)) {
+        parts.push({ kind: 'note', text: lead });
+        pattern = rest;
+      } else if (lead === 'Pattern') {
+        pattern = rest;
+      }
+    }
+    if (pattern.length > 64) {
+      parts.push({ kind: 'note', text: segment });
+    } else {
+      parts.push({ kind: 'pattern', pattern, gloss });
+    }
+  }
+  return parts;
+}
+
+function UsageText({ usage }: { usage: string }) {
+  const parts = parseUsage(usage);
+  if (!parts.some((part) => part.kind === 'pattern')) {
+    return <p>{usage}</p>;
+  }
+  return (
+    <div className="usage-list">
+      {parts.map((part, i) =>
+        part.kind === 'pattern' ? (
+          <div key={i} className="usage-pattern-row">
+            <span className="usage-pattern">{part.pattern}</span>
+            <span className="usage-gloss">{part.gloss}</span>
+          </div>
+        ) : (
+          <p key={i} className="usage-note">
+            {part.text}
+          </p>
+        ),
+      )}
     </div>
   );
 }
@@ -1150,6 +1313,7 @@ function WordSheet({
   const progress = state.words[entry.id];
   const dictionaryForm = entry.dictionaryForm ?? entry.word;
   const showDictionaryForm = sheet.surface && sheet.surface !== dictionaryForm;
+  const candidates = highlightCandidates(entry, sheet.surface);
 
   return (
     <SheetShell title={entry.word} onClose={onClose}>
@@ -1188,13 +1352,17 @@ function WordSheet({
         <div className="sheet-section highlight">
           <h3>In this sentence</h3>
           <p>{sheet.contextMeaning}</p>
-          {sheet.contextSentence && <p className="context-sentence">{sheet.contextSentence}</p>}
+          {sheet.contextSentence && (
+            <p className="context-sentence">
+              <HighlightedText text={sheet.contextSentence} candidates={candidates} />
+            </p>
+          )}
         </div>
       )}
 
       <div className="sheet-section">
         <h3>How it is used</h3>
-        <p>{entry.usage}</p>
+        <UsageText usage={entry.usage} />
       </div>
 
       {entry.examples && entry.examples.length > 0 && (
@@ -1202,7 +1370,9 @@ function WordSheet({
           <h3>Example</h3>
           {entry.examples.map((example, i) => (
             <div key={i} className="example">
-              <p className="example-jp">{example.jp}</p>
+              <p className="example-jp">
+                <HighlightedText text={example.jp} candidates={candidates} />
+              </p>
               <p className="example-en">{example.en}</p>
             </div>
           ))}
@@ -1236,7 +1406,13 @@ function WordSheet({
               const piece = PIECES.find((p) => p.id === encounter.pieceId);
               return (
                 <li key={i}>
-                  <span className="encounter-context">{encounter.context}</span>
+                  <span className="encounter-context">
+                    <EncounterContext
+                      encounter={encounter}
+                      entry={entry}
+                      candidates={candidates}
+                    />
+                  </span>
                   {piece && <span className="encounter-piece">{piece.title}</span>}
                 </li>
               );
@@ -1298,15 +1474,22 @@ function SentenceSheet({
   const vocabTokens = sentence.tokens.filter((t) => t.vocabId);
 
   return (
-    <SheetShell title="Sentence explanation" onClose={onClose}>
-      <p className="sheet-eyebrow">Sentence {sheet.index + 1} · {piece.title}</p>
-      <p className="sheet-sentence">
-        {sentence.tokens.map((token, i) => (
-          <span key={i}>
-            <RubyToken token={token} furigana />
-          </span>
-        ))}
-      </p>
+    <SheetShell
+      title="Sentence explanation"
+      onClose={onClose}
+      header={
+        <>
+          <p className="sheet-eyebrow">Sentence {sheet.index + 1} · {piece.title}</p>
+          <p className="sheet-sentence">
+            {sentence.tokens.map((token, i) => (
+              <span key={i}>
+                <RubyToken token={token} furigana />
+              </span>
+            ))}
+          </p>
+        </>
+      }
+    >
       <p className="sentence-romaji">{sentence.romaji}</p>
       <p className="sheet-translation">{sentence.translation}</p>
       <button
