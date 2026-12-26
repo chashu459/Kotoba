@@ -188,6 +188,7 @@ src/
   data/characters.ts      Character registry: recurring characters + default voices
   data/voicevoxVoices.ts  VOICEVOX voices and credit lines
   data/audioManifest.ts   Generated list of pre-generated audio files
+  data/audioHashes.json   Generated content hashes for stale-audio detection
   App.tsx           Library, Reader, bottom sheets, Words & progress
   styles.css        Mobile-first CSS; tablet/desktop enhancements at the end
 ```
@@ -210,7 +211,8 @@ taming her vibrato/static edge). To regenerate after editing content, start a lo
 
 ```bash
 ./run --host 127.0.0.1 --port 50021   # in the VOICEVOX ENGINE directory
-npm run generate-audio                # skips existing files; --force redoes all
+npm run generate-audio                # only missing/changed files; --force redoes all
+npm run generate-audio -- --dry-run   # print the plan; no engine, nothing written
 ```
 
 The script reads sentence ids/text directly from `src/data/content.ts`
@@ -220,11 +222,28 @@ the data layer uses explicit `.ts` import extensions so Node's type
 stripping can load it directly (`allowImportingTsExtensions` in
 tsconfig).
 
+**Stale-audio detection:** `src/data/audioHashes.json` records a content
+hash per (sentence, voice) covering the sentence text, speaker id,
+speed/intonation/pitch scales, the ffmpeg pipeline, and a
+settings-version constant in the script. A recording is regenerated
+only when its file is missing or its hash no longer matches — so
+editing a sentence's text (same id) regenerates exactly that sentence
+in every voice, and a settings change regenerates only the voices it
+affects. `--force` still redoes everything; `--voices a,b` limits the
+run and preserves other voices' hashes. Recordings that predate hash
+tracking have no recorded hash: on the first run they are assumed to
+already match the current text/settings, their hashes are seeded, and
+the files are skipped rather than regenerated (if that assumption is
+ever wrong for a file, delete the MP3 or use `--force`). MP3s whose
+voice or sentence id no longer exists (orphans, e.g. the kept 東北ずん子
+folder) are reported but never deleted.
+
 In CI, `.github/workflows/generate-audio.yml` does this automatically:
 pushing changes under `src/data/**` (a new/edited piece or vocab), the
 generation script, or package files runs the pinned VOICEVOX ENGINE
-0.26.2 Docker image, generates any missing MP3s, and commits them plus
-the manifest back to `main` as github-actions[bot]. It can also be run
+0.26.2 Docker image, generates any missing or changed MP3s (per the
+hash check above), and commits them plus the manifest and hashes back
+to `main` as github-actions[bot]. It can also be run
 manually from the Actions tab, with a `force` input to regenerate
 everything. So the normal flow for new content is: push the piece, wait
 for the bot commit, pull. Until the bot commit lands, new lines fall
