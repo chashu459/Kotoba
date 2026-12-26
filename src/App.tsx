@@ -1316,28 +1316,35 @@ function WordSheet({
   const candidates = highlightCandidates(entry, sheet.surface);
 
   return (
-    <SheetShell title={entry.word} onClose={onClose}>
-      <div className="word-head">
-        <div>
-          <p className="word-surface">{entry.word}</p>
-          <p className="word-reading">
-            {entry.reading} · {entry.romaji}
-          </p>
+    <SheetShell
+      title={entry.word}
+      onClose={onClose}
+      header={
+        <div className="word-header">
+          <div className="word-header-main">
+            <p className="word-surface">{entry.word}</p>
+            <p className="word-header-sub">
+              <span className="word-reading">
+                {entry.reading} · {entry.romaji}
+              </span>
+              <span className="word-header-sep" aria-hidden="true"> — </span>
+              <span className="word-meaning">{entry.meaning}</span>
+            </p>
+          </div>
+          <button
+            type="button"
+            className="listen-button"
+            disabled={!ttsSupported() || !voiceReady}
+            title={
+              voiceReady ? 'Listen' : 'No Japanese voice available on this device'
+            }
+            onClick={() => speak(entry.word, { rate: state.speechRate, voiceURI: state.speechVoiceURI })}
+          >
+            ▶ Listen
+          </button>
         </div>
-        <button
-          type="button"
-          className="listen-button"
-          disabled={!ttsSupported() || !voiceReady}
-          title={
-            voiceReady ? 'Listen' : 'No Japanese voice available on this device'
-          }
-          onClick={() => speak(entry.word, { rate: state.speechRate, voiceURI: state.speechVoiceURI })}
-        >
-          ▶ Listen
-        </button>
-      </div>
-
-      <p className="word-meaning">{entry.meaning}</p>
+      }
+    >
       <p className="word-meta">
         <span className="meta-chip">{entry.partOfSpeech}</span>
         {entry.kind && <span className="meta-chip kind-chip">{entry.kind}</span>}

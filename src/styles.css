@@ -752,7 +752,7 @@ button:disabled {
   color: var(--ink-faint);
 }
 
-/* Sticky phrase header (sentence sheet): stays pinned while the sheet
+/* Sticky sheet header (sentence phrase / word): stays pinned while the sheet
    body scrolls under it. Negative margins cancel the sheet padding so
    the background spans the full sheet width. */
 .sheet-sticky-header {
@@ -818,25 +818,41 @@ button:disabled {
   color: var(--ink-soft);
 }
 
-.word-head {
+/* Compact sticky word header: word line, then reading + meaning line.
+   Right padding leaves room for the close button in the sticky header. */
+.word-header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 14px;
-  padding-right: 40px;
+  gap: 12px;
+  padding-right: 52px;
+}
+
+.word-header-main {
+  min-width: 0;
 }
 
 .word-surface {
   font-family: var(--serif-ja);
-  font-size: 2.1rem;
+  font-size: 1.8rem;
   line-height: 1.25;
   margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.word-header-sub {
+  margin: 2px 0 0;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .word-reading {
-  margin: 2px 0 0;
   color: var(--ink-soft);
-  font-size: 1.05rem;
+  font-size: 1rem;
+}
+
+.word-header-sep {
+  color: var(--ink-faint);
 }
 
 .listen-button {
@@ -851,10 +867,8 @@ button:disabled {
 }
 
 .word-meaning {
-  font-size: 1.2rem;
+  font-size: 1.05rem;
   font-weight: 600;
-  margin: 14px 0 8px;
-  line-height: 1.4;
 }
 
 .word-meta {
