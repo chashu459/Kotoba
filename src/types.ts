@@ -69,6 +69,13 @@ export interface VocabEntry {
   /** Dictionary form when the encountered form differs, e.g. 行った → 行く. */
   dictionaryForm?: string;
   partOfSpeech: string;
+  /**
+   * Set only for clear cases: 'slang' = casual/colloquial usage (spoken
+   * intensifiers, abbreviations), 'expression' = multi-word set phrase
+   * whose meaning isn't just the sum of its parts. Shown as a tag in the
+   * word sheet and included in the wordlist export.
+   */
+  kind?: 'slang' | 'expression';
   /** Short, learner-friendly note on how the word is actually used. */
   usage: string;
   examples?: VocabExample[];
@@ -84,6 +91,45 @@ export interface Chunk {
 export interface GrammarNote {
   pattern: string;
   explanation: string;
+}
+
+/**
+ * A unique grammar point derived from the per-sentence GrammarNotes in
+ * the content (see src/data/grammar.ts). `id` is the pattern itself —
+ * patterns are the stable, human-meaningful key, and learner progress is
+ * stored against them.
+ */
+export interface GrammarPoint {
+  id: string;
+  pattern: string;
+  explanation: string;
+  /** Casual/spoken register (contractions, spoken topic markers…). */
+  casual?: boolean;
+  examples: {
+    pieceId: string;
+    pieceTitle: string;
+    sentenceId: string;
+    sentence: string;
+    translation: string;
+  }[];
+}
+
+/**
+ * Grammar knowledge, deliberately simpler than word familiarity: three
+ * levels, no "encountered" — a pattern is either not marked yet, being
+ * learned, familiar in reading, or mastered (could use it yourself).
+ */
+export type GrammarLevel = 'learning' | 'familiar' | 'mastered';
+
+export const GRAMMAR_LEVELS: { id: GrammarLevel; label: string; hint: string }[] = [
+  { id: 'learning', label: 'Learning', hint: 'Still need the note to parse it' },
+  { id: 'familiar', label: 'Familiar', hint: 'Recognize it while reading' },
+  { id: 'mastered', label: 'Mastered', hint: 'Could use it yourself' },
+];
+
+export interface GrammarProgress {
+  level: GrammarLevel;
+  updatedAt: number;
 }
 
 export interface Sentence {
@@ -268,6 +314,8 @@ export interface LearnerState {
   hideFamiliarFurigana?: boolean;
   pieces: Record<string, PieceProgress>;
   words: Record<string, WordProgress>;
+  /** Grammar progress keyed by pattern (GrammarPoint.id). Unmarked = absent. */
+  grammar?: Record<string, GrammarProgress>;
   /** Most recently opened piece, for "continue reading". */
   lastPieceId?: string;
 }

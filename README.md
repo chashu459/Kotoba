@@ -36,7 +36,7 @@ interesting articles):
 | なぜ、人は忘れるのか | Article (psychology) | Why forgetting is a feature; retrieval practice, applied to vocabulary |
 | 路地の奥の喫茶店 | Travel / slice of life | A Kyoto alley café and unplanned time |
 
-71 sentences, 207 vocabulary entries, vocabulary deliberately recurring across
+71 sentences, 210 vocabulary entries, vocabulary deliberately recurring across
 pieces （見る, 一緒, 話, 予定, 静か, 少しずつ…) so words are met again in new
 contexts.
 
@@ -120,6 +120,53 @@ contexts.
 **Words & progress** — lightweight on purpose: reading time, words met,
 pieces finished, familiarity breakdown, recently read, and every word you've
 tapped with the sentence you met it in. No streaks, no dashboard bloat.
+
+**Grammar & slang tracking** — yes, tracked, but lightly. The grammar
+registry is derived from the per-sentence grammar notes (same pattern =
+same point, examples collected), so adding a note to a sentence adds it to
+the tracker with no second list to maintain. Each point can be marked
+**Learning** (still need the note) / **Familiar** (recognize while reading)
+/ **Mastered** (could use it yourself) — three levels, no "encountered",
+unmarked until you rate it. Mark from the Grammar section in Words &
+progress or directly in a sentence's grammar notes. Casual/spoken patterns
+（〜って, 〜ちゃった, 〜んだけど, 〜かも…) are tagged `casual`. Slang and set
+expressions in the vocabulary are tagged the same way, clear cases only
+（気になる・身につく = expression; すごく・コンビニ・レジ = slang/colloquial):
+the tag shows in the word sheet and in the export.
+
+**Wordlist export** — in Words & progress: **Download JSON**
+(`kotoba-wordlist-YYYY-MM-DD.json`) or **Copy markdown** for pasting into
+chat. The intended workflow: export → send to Muse → get new stories and
+articles generated calibrated to your current knowledge (mostly
+Familiar/Mastered words and grammar, Recognized/Learning recycled, a few
+new items introduced). JSON shape:
+
+```jsonc
+{
+  "exportedAt": "2026-12-26T…", "app": "kotoba", "version": 1,
+  "summary": { "totalWords": 42, "byFamiliarity": {…},
+               "totalGrammarPoints": 67, "grammarByLevel": {…},
+               "readingTimeSeconds": 1234, "piecesFinished": 2,
+               "piecesStarted": [{ "title": "…", "progress": 0.5, "completed": false }] },
+  "words":   [{ "word": "映画館", "reading": "えいがかん", "romaji": "eigakan",
+                "meaning": "movie theater; cinema", "partOfSpeech": "noun",
+                "kind": "slang|expression (only when tagged)",
+                "familiarity": "familiar", "encounters": 3,
+                "firstSeen": "…", "lastSeen": "…", "exampleSentence": "…" }],
+  "grammar": [{ "pattern": "〜ちゃった", "explanation": "…", "casual": true,
+                "level": "learning|familiar|mastered|unmarked",
+                "seenInReadPiece": true,
+                "example": "…", "exampleTranslation": "…" }]
+}
+```
+
+Words are sorted by familiarity (Mastered first), then encounter count;
+grammar by level. `unmarked` grammar is included so the generator knows
+what patterns exist in the app but you haven't rated — `seenInReadPiece`
+says whether it appeared in something you've started. The markdown version
+groups words by familiarity as `word（reading）= meaning` lines (slang
+tagged), lists marked grammar with explanations, and compresses unmarked
+grammar to a pattern list.
 
 **Persistence** — `localStorage` only: assistance level and toggles, speech
 rate, audio source, VOICEVOX selection, per-character cast voices and chosen device voice, per-piece scroll position/progress/reading time, word familiarity with

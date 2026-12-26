@@ -3,13 +3,16 @@ import type {
   AssistanceLevel,
   Character,
   Familiarity,
+  GrammarLevel,
   LearnerState,
   Piece,
   Sentence,
   Token,
 } from './types';
-import { ASSISTANCE_PRESETS, FAMILIARITY_LEVELS } from './types';
+import { ASSISTANCE_PRESETS, FAMILIARITY_LEVELS, GRAMMAR_LEVELS } from './types';
 import { CATEGORIES, PIECES, VOCAB, pieceVocabIds, sentenceText } from './data/content';
+import { GRAMMAR_POINTS } from './data/grammar';
+import { buildExport, copyText, downloadExport, exportToMarkdown } from './lib/export';
 import { formatMinutes, loadState, saveState } from './lib/storage';
 import {
   VOICE_PREVIEW_TEXT,
@@ -295,6 +298,19 @@ export default function App() {
     [update],
   );
 
+  const setGrammarLevel = useCallback(
+    (pattern: string, level: GrammarLevel) => {
+      update((prev) => ({
+        ...prev,
+        grammar: {
+          ...(prev.grammar ?? {}),
+          [pattern]: { level, updatedAt: Date.now() },
+        },
+      }));
+    },
+    [update],
+  );
+
   const setSpeechVoice = useCallback(
     (voiceURI: string | undefined) => {
       update((prev) => ({ ...prev, speechVoiceURI: voiceURI }));
@@ -349,6 +365,7 @@ export default function App() {
           onBack={() => navigate({ kind: 'library' })}
           onOpenPiece={openPiece}
           onOpenWord={(vocabId) => openWord(vocabId)}
+          onSetGrammarLevel={setGrammarLevel}
         />
       )}
       {view.kind === 'reader' && currentPiece && (
@@ -381,6 +398,7 @@ export default function App() {
           state={state}
           onClose={() => setSheet(null)}
           onOpenWord={openWord}
+          onSetGrammarLevel={setGrammarLevel}
         />
       )}
       {sheet?.type === 'voice' && (
@@ -1158,6 +1176,7 @@ function WordSheet({
       <p className="word-meaning">{entry.meaning}</p>
       <p className="word-meta">
         <span className="meta-chip">{entry.partOfSpeech}</span>
+        {entry.kind && <span className="meta-chip kind-chip">{entry.kind}</span>}
         {showDictionaryForm && (
           <span className="meta-chip">
             {sheet.surface} → dictionary form {dictionaryForm}
@@ -1229,16 +1248,46 @@ function WordSheet({
   );
 }
 
+/** Learning / Familiar / Mastered selector for one grammar pattern. */
+function GrammarLevelSelector({
+  pattern,
+  level,
+  onSetGrammarLevel,
+}: {
+  pattern: string;
+  level?: GrammarLevel;
+  onSetGrammarLevel: (pattern: string, level: GrammarLevel) => void;
+}) {
+  return (
+    <div className="grammar-levels" role="group" aria-label={`Grammar level for ${pattern}`}>
+      {GRAMMAR_LEVELS.map(({ id, label, hint }) => (
+        <button
+          key={id}
+          type="button"
+          className={`grammar-level-option${level === id ? ' active' : ''}`}
+          aria-pressed={level === id}
+          title={hint}
+          onClick={() => onSetGrammarLevel(pattern, id)}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function SentenceSheet({
   sheet,
   state,
   onClose,
   onOpenWord,
+  onSetGrammarLevel,
 }: {
   sheet: Extract<Sheet, { type: 'sentence' }>;
   state: LearnerState;
   onClose: () => void;
   onOpenWord: (vocabId: string, piece: Piece, sentence: Sentence, token: Token) => void;
+  onSetGrammarLevel: (pattern: string, level: GrammarLevel) => void;
 }) {
   const { piece, sentence } = sheet;
   const { voices } = useJapaneseVoices();
@@ -1326,6 +1375,11 @@ function SentenceSheet({
             <div key={i} className="grammar-note">
               <p className="grammar-pattern">{note.pattern}</p>
               <p>{note.explanation}</p>
+              <GrammarLevelSelector
+                pattern={note.pattern}
+                level={state.grammar?.[note.pattern]?.level}
+                onSetGrammarLevel={onSetGrammarLevel}
+              />
             </div>
           ))}
         </div>
@@ -1836,13 +1890,28 @@ function WordsView({
   onBack,
   onOpenPiece,
   onOpenWord,
+  onSetGrammarLevel,
 }: {
   state: LearnerState;
   onBack: () => void;
   onOpenPiece: (pieceId: string) => void;
   onOpenWord: (vocabId: string) => void;
+  onSetGrammarLevel: (pattern: string, level: GrammarLevel) => void;
 }) {
   const [filter, setFilter] = useState<Familiarity | 'all'>('all');
+  const [exportStatus, setExportStatus] = useState<string | null>(null);
+  const grammarCounts = useMemo(() => {
+    const result: Record<GrammarLevel | 'unmarked', number> = {
+      learning: 0,
+      familiar: 0,
+      mastered: 0,
+      unmarked: 0,
+    };
+    for (const point of GRAMMAR_POINTS) {
+      result[state.grammar?.[point.id]?.level ?? 'unmarked'] += 1;
+    }
+    return result;
+  }, [state.grammar]);
   const wordEntries = useMemo(
     () =>
       Object.entries(state.words)
@@ -1908,6 +1977,43 @@ function WordsView({
       </section>
       <FamiliarityGuide />
 
+      <section className="words-section export-section">
+        <h2>Export wordlist</h2>
+        <p className="export-note">
+          Send this to Muse to get new stories and articles calibrated to what you
+          actually know — words by familiarity, grammar by level, slang flagged.
+        </p>
+        <div className="export-buttons">
+          <button
+            type="button"
+            className="export-button"
+            onClick={() => {
+              downloadExport(buildExport(state));
+              setExportStatus('JSON downloaded — attach it in chat.');
+            }}
+          >
+            Download JSON
+          </button>
+          <button
+            type="button"
+            className="export-button"
+            onClick={async () => {
+              const ok = await copyText(exportToMarkdown(buildExport(state)));
+              setExportStatus(
+                ok ? 'Markdown copied — paste it into chat.' : 'Copy failed — use Download JSON.',
+              );
+            }}
+          >
+            Copy markdown
+          </button>
+        </div>
+        {exportStatus && (
+          <p className="export-status" role="status">
+            {exportStatus}
+          </p>
+        )}
+      </section>
+
       {recentPieces.length > 0 && (
         <section className="words-section">
           <h2>Recently read</h2>
@@ -1968,6 +2074,48 @@ function WordsView({
             })}
           </div>
         )}
+      </section>
+
+      <section className="words-section">
+        <h2>
+          Grammar ({grammarCounts.mastered} mastered · {grammarCounts.familiar} familiar ·{' '}
+          {grammarCounts.learning} learning · {grammarCounts.unmarked} unmarked)
+        </h2>
+        <p className="export-note">
+          Patterns from the pieces you read. Mark how well you know each — it goes in the
+          export so new content reuses what you know and stretches what you're learning.
+          You can also mark from any sentence's grammar notes.
+        </p>
+        <div className="grammar-list">
+          {GRAMMAR_POINTS.map((point) => {
+            const level = state.grammar?.[point.id]?.level;
+            return (
+              <details key={point.id} className="grammar-row">
+                <summary>
+                  <span className="grammar-row-pattern">{point.pattern}</span>
+                  {point.casual && <span className="meta-chip kind-chip">casual</span>}
+                  <span className={`level-pill${level ? ` gram-${level}` : ''}`}>
+                    {level ?? 'unmarked'}
+                  </span>
+                </summary>
+                <p className="grammar-row-explanation">{point.explanation}</p>
+                {point.examples[0] && (
+                  <p className="grammar-row-example">
+                    {point.examples[0].sentence}
+                    <span className="grammar-row-example-en">
+                      {point.examples[0].translation} · {point.examples[0].pieceTitle}
+                    </span>
+                  </p>
+                )}
+                <GrammarLevelSelector
+                  pattern={point.id}
+                  level={level}
+                  onSetGrammarLevel={onSetGrammarLevel}
+                />
+              </details>
+            );
+          })}
+        </div>
       </section>
     </main>
   );

@@ -1571,3 +1571,110 @@ button:disabled {
 .words-page .familiarity-guide {
   margin-bottom: 6px;
 }
+
+/* Export + grammar tracking */
+.kind-chip {
+  background: var(--warm-soft);
+  border-color: var(--warm);
+  color: var(--warm);
+  font-weight: 700;
+  text-transform: capitalize;
+}
+.export-note {
+  color: var(--ink-soft);
+  margin: 0 0 12px;
+}
+.export-buttons {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.export-button {
+  flex: 1 1 140px;
+  min-height: 48px;
+  padding: 12px 16px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+.export-status {
+  color: var(--accent);
+  font-weight: 600;
+  margin: 10px 0 0;
+}
+.grammar-list {
+  display: grid;
+  gap: 8px;
+}
+.grammar-row {
+  background: var(--paper-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0 14px;
+}
+.grammar-row summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px 0;
+  cursor: pointer;
+  list-style: none;
+}
+.grammar-row summary::-webkit-details-marker {
+  display: none;
+}
+.grammar-row-pattern {
+  font-weight: 700;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.grammar-row-explanation {
+  margin: 0 0 8px;
+  color: var(--ink-soft);
+}
+.grammar-row-example {
+  margin: 0 0 12px;
+}
+.grammar-row-example-en {
+  display: block;
+  color: var(--ink-faint);
+  font-size: 0.9rem;
+}
+.grammar-levels {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0 14px;
+}
+.grammar-note .grammar-levels {
+  margin-bottom: 2px;
+}
+.grammar-level-option {
+  flex: 1 1 0;
+  min-height: 44px;
+  padding: 8px 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper-raised);
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+.grammar-level-option.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.level-pill.gram-mastered {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.level-pill.gram-familiar {
+  background: var(--highlight);
+}
+.level-pill.gram-learning {
+  background: var(--warm-soft);
+  color: var(--warm);
+}

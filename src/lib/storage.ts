@@ -13,6 +13,7 @@ export const defaultState: LearnerState = {
   hideFamiliarFurigana: true,
   pieces: {},
   words: {},
+  grammar: {},
 };
 
 export function loadState(): LearnerState {
@@ -27,6 +28,7 @@ export function loadState(): LearnerState {
       assistance: { ...defaultState.assistance, ...(parsed.assistance ?? {}) },
       pieces: parsed.pieces ?? {},
       words: parsed.words ?? {},
+      grammar: parsed.grammar ?? {},
       castVoices: parsed.castVoices ?? {},
     };
   } catch {
